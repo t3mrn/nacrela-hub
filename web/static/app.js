@@ -82,6 +82,8 @@ async function rawApi(path, opt = {}) {
 function toast(msg, bad) { const t = $("#toast"); t.textContent = msg; t.className = "toast" + (bad ? " bad" : ""); t.hidden = false; clearTimeout(t._h); t._h = setTimeout(() => t.hidden = true, bad ? 6000 : 3000); }
 function fmtDate(s) { if (!s) return ""; const d = new Date(s); if (isNaN(d)) return esc(s); return d.toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }
 function fmtSize(b) { b = +b || 0; return b > 1e9 ? (b / 1e9).toFixed(1) + " Go" : b > 1e6 ? (b / 1e6).toFixed(1) + " Mo" : Math.round(b / 1e3) + " Ko"; }
+/* Upload-Post renvoie ses dates en UTC sans le préciser : on les lit en UTC pour afficher l'heure de Paris */
+const utcDate = s => new Date(typeof s === "string" && !/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s.replace(" ", "T") + "Z" : s);
 const isVideo = f => (f.mimeType || "").startsWith("video/");
 const isImage = f => (f.mimeType || "").startsWith("image/");
 const isFolder = f => f.mimeType === "application/vnd.google-apps.folder";
@@ -343,7 +345,7 @@ async function openPublish(ids) {
 function postRow(p, extra = "") {
   const plats = p.platforms ? (typeof p.platforms === "string" ? (() => { try { return JSON.parse(p.platforms); } catch { return [p.platforms]; } })() : p.platforms) : [];
   const names = p.file_names ? (() => { try { return JSON.parse(p.file_names).join(", "); } catch { return p.file_names; } })() : (p.title || p.video_title || "");
-  const ds = p.scheduled_date || p.scheduled_at || p.created_at || p.ts; const d = ds ? new Date(ds) : null; const ok = d && !isNaN(d);
+  const ds = p.scheduled_date || p.scheduled_at || p.created_at || p.ts; const d = ds ? (p.scheduled_date || p.created_at ? utcDate(ds) : new Date(ds)) : null; const ok = d && !isNaN(d);
   return `<div class="item"><div class="when">${ok ? `<b>${d.getDate()}</b><span>${d.toLocaleDateString("fr-FR", { month: "short" }).replace(".", "")}</span>` : ic("clock")}</div><div class="body">
     <div class="t">${esc(names || "Publication")}</div>
     <div class="sub">${ok ? d.toLocaleString("fr-FR", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : ""}${p.who ? " · par " + esc(p.who) : ""}</div>
@@ -365,7 +367,7 @@ function jobEvents(d) {
   const loc = Object.fromEntries(d.local.filter(p => p.job_id).map(p => [String(p.job_id), p]));
   return jobs.map(j => {
     const id = String(j.job_id || j.id), l = loc[id] || {};
-    const when = new Date(j.scheduled_date || l.scheduled_at);
+    const when = j.scheduled_date ? utcDate(j.scheduled_date) : new Date(l.scheduled_at);
     let plats = j.platforms || l.platforms || []; if (typeof plats === "string") { try { plats = JSON.parse(plats); } catch { plats = [plats]; } }
     let files = []; try { files = JSON.parse(l.file_ids || "[]"); } catch {}
     let names = ""; try { names = JSON.parse(l.file_names || "[]").join(", "); } catch {}
