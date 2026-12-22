@@ -334,7 +334,7 @@ img.pdot.logo-youtube,img.pdot.logo-pinterest{box-shadow:0 0 0 1px var(--line),0
 .mpill{display:flex;align-items:center;gap:4px;border:0;border-radius:8px;padding:3px 5px;font-size:11px;text-align:left;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink);min-width:0}
 .mpill .pdot{width:14px;height:14px;flex:none}
 .mc small{font-size:11px;color:var(--muted);padding-left:4px}
-@media (max-width:1100px){.cal{grid-template-columns:1fr}.cal-side{position:static}.hero-w{width:300px}}
+@media (max-width:1100px){.cal{grid-template-columns:1fr}.cal-side{position:static}}
 @media (max-width:759px){
   .hero{flex-direction:column;align-items:stretch}
   .hero-w{width:auto}
@@ -369,3 +369,47 @@ img.pdot.logo-youtube,img.pdot.logo-pinterest{box-shadow:0 0 0 1px var(--line),0
 .hw-next>.ic:last-child{width:15px;height:15px;color:var(--muted)}
 .hw-th{flex:none;width:26px;height:34px;border-radius:7px;background:#ddd center/cover}
 .hw-more{font-size:12px;color:var(--ink2);text-align:center;text-decoration:none}
+/* ---------- notifications iOS ---------- */
+.hero{flex-wrap:wrap}
+.hero-l{flex:1 1 240px}
+.hero-n{flex:none;width:320px;align-self:stretch;display:flex;flex-direction:column;justify-content:flex-end}
+.hero-n:empty{display:none}
+.nt-h{display:flex;align-items:center;justify-content:space-between;margin:0 4px 8px;font-size:13px;color:#4a3338}
+.nt-h button{border:0;background:rgba(255,255,255,.6);border-radius:99px;padding:3px 10px;font-size:12px;font-weight:500;cursor:pointer;color:var(--ink2)}
+.nt-stack{position:relative;display:grid;cursor:pointer}
+.nt{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:20px;background:rgba(255,255,255,.82);border:1px solid rgba(255,255,255,.9);box-shadow:0 8px 24px rgba(90,40,50,.12);text-decoration:none;color:var(--ink);min-width:0;transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .3s,margin .3s}
+.nt-stack>.nt{grid-area:1/1}
+.nt-stack.multi:not(.open)>.nt:nth-child(2){transform:translateY(9px) scale(.94);opacity:.75;z-index:-1}
+.nt-stack.multi:not(.open)>.nt:nth-child(3){transform:translateY(17px) scale(.88);opacity:.5;z-index:-2}
+.nt-stack.multi:not(.open){margin-bottom:17px}
+.nt-stack.open{display:flex;flex-direction:column;gap:6px;margin-bottom:0}
+.nt-stack.open>.nt{transform:none;opacity:1}
+.nt-ic{flex:none;width:34px;height:34px;border-radius:9px;background:var(--ink);display:grid;place-items:center;box-shadow:0 1px 2px rgba(0,0,0,.1)}
+.nt-ic span{color:#fff;font:500 17px var(--serif)}
+.nt>img.pdot{width:34px;height:34px;border-radius:9px}
+.nt-b{flex:1;min-width:0;display:flex;flex-direction:column}
+.nt-t{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.nt-t b{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nt-t em{font-style:normal;font-size:11.5px;color:var(--muted);flex:none}
+.nt-x{font-size:12.5px;line-height:1.35;color:#3d3436;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.nt-th{flex:none;width:30px;height:40px;border-radius:8px;background:#ddd center/cover}
+.nt-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.nt-list .nt{background:var(--soft);box-shadow:none;border-color:transparent}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) 310px 340px;align-items:end;gap:16px}
+.hero-n,.hero-w{width:auto}
+.hero-n{align-self:end}
+@media (max-width:1450px){.hero{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.hero-l{grid-column:1/-1}}
+@media (max-width:759px){.hero{grid-template-columns:minmax(0,1fr)}}
+.nt{background:rgba(255,255,255,.92)}
+.nt-stack.multi:not(.open)>.nt:nth-child(n+2)>*{visibility:hidden}
+.nt-stack.multi:not(.open)>.nt:nth-child(n+2){box-shadow:0 4px 12px rgba(90,40,50,.08)}
+
+/* look iOS verre */
+.nt{background:rgba(255,255,255,.62);backdrop-filter:blur(18px) saturate(1.6);-webkit-backdrop-filter:blur(18px) saturate(1.6);border:1px solid rgba(255,255,255,.75);border-radius:22px;padding:11px 13px;gap:11px}
+.nt-ic,.nt>img.pdot{width:40px;height:40px;border-radius:11px}
+.nt-ic span{font-size:20px}
+.nt-t b{font-size:14px}
+.nt-x{font-size:13px}
+.nt-stack.multi:not(.open)>.nt:nth-child(n+2){background:rgba(255,255,255,.45)}
+.nt-stack.open>.nt{animation:ntin .3s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i)*40ms)}
+@keyframes ntin{from{transform:translateY(-8px);opacity:0}to{transform:none;opacity:1}}

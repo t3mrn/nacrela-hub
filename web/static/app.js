@@ -165,7 +165,7 @@ const emptyBox = (icon, txt, extra = "") => `<div class="empty"><span class="cir
 async function viewLibrary() {
   render(head("Bibliothèque", "",
     `<button class="btn icon" onclick="reload()" aria-label="Actualiser">${ic("refresh")}</button><label class="btn primary" style="margin:0">${ic("plus")}<span class="lbl">Importer</span><input type="file" class="fileIn" multiple accept="video/*,image/*" hidden></label>`, true) +
-    `<div class="hero"><div class="hero-l"><h2>Tes créas, prêtes à partir.</h2><p>Choisis une vidéo, les réseaux et l'heure. Le reste part tout seul.</p></div><div class="hero-w" id="heroWeek"></div></div>
+    `<div class="hero"><div class="hero-l"><h2>Tes créas, prêtes à partir.</h2><p>Choisis une vidéo, les réseaux et l'heure. Le reste part tout seul.</p></div><div class="hero-n" id="heroNotif"></div><div class="hero-w" id="heroWeek"></div></div>
      <div class="kpis">
        <div class="kpi"><span class="stack" id="sVid"></span><span class="circle">${ic("video")}</span><b id="kVid">–</b><span>Vidéos</span></div>
        <div class="kpi"><span class="stack" id="sImg"></span><span class="circle">${ic("image")}</span><b id="kImg">–</b><span>Photos</span></div>
@@ -197,7 +197,8 @@ async function viewLibrary() {
     drawStack("sVid", vids.slice(0, 3).map(f => thumbDot(f.id)), vids.length);
     drawStack("sImg", imgs.slice(0, 3).map(f => thumbDot(f.id)), imgs.length);
     drawLib();
-  } catch (e) { $("#lib").innerHTML = emptyBox("x", "Impossible de lire le Drive : " + esc(e.message)); }
+    drawNotifs();
+  } catch (e) { drawNotifs(); $("#lib").innerHTML = emptyBox("x", "Impossible de lire le Drive : " + esc(e.message)); }
 }
 function drawLib() {
   const q = (S.q || "").toLowerCase().trim();
@@ -475,6 +476,64 @@ function drawHeroWeek() {
 }
 function heroPick(t) { S.hero.day = new Date(t); drawHeroWeek(); }
 function heroWeek(n) { S.hero.week += n; const ws = addDays(startOfWeek(new Date()), S.hero.week * 7); S.hero.day = S.hero.week === 0 ? new Date() : ws; drawHeroWeek(); }
+/* ---------- notifications (style iOS) ---------- */
+const WHO_NAME = w => w === "teo" ? "Téo" : w === "pote" ? "Associé" : (w || "Quelqu'un");
+function ago(ts) {
+  const d = new Date(ts), s = (Date.now() - d) / 1000;
+  if (isNaN(d)) return "";
+  if (s < 60) return "maintenant";
+  if (s < 3600) return `il y a ${Math.floor(s / 60)} min`;
+  if (s < 86400 && sameDay(d, new Date())) return `il y a ${Math.floor(s / 3600)} h`;
+  if (sameDay(d, addDays(new Date(), -1))) return "hier";
+  return d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+}
+const appIcon = (kind) => kind ? (LOGOS.includes(kind) ? pdot(kind) : `<i class="nt-ic" style="background:${kind}">`) : `<i class="nt-ic"><span>N</span></i>`;
+function buildNotifs(journal, files) {
+  const out = [], uploaded = new Set();
+  const list = (a, n = 2) => a.length <= n ? a.join(", ") : a.slice(0, n).join(", ") + ` +${a.length - n}`;
+  for (const r of journal) {
+    let d = {}; try { d = JSON.parse(r.detail || "{}"); } catch {}
+    const who = WHO_NAME(r.who), files_ = d.files || [];
+    const pl = (d.platforms || []).map(p => PLAT_NAME[p] || p);
+    let n = null;
+    if (r.action === "upload") { files_.forEach(f => uploaded.add(f)); n = { icon: "", title: "Nouvelle créa", text: `${who} a ajouté ${files_.length > 1 ? files_.length + " créas" : "« " + (files_[0] || "une créa") + " »"} dans le Drive`, go: "#bibliotheque" }; }
+    else if (r.action === "publish" && d.scheduled_at) n = { icon: (d.platforms || [])[0], title: "Publication planifiée", text: `${who} a programmé « ${list(files_, 1)} » sur ${list(pl, 3)} · ${new Date(d.scheduled_at).toLocaleString("fr-FR", { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`, go: "#planning" };
+    else if (r.action === "publish") n = { icon: (d.platforms || [])[0], title: "Vidéo publiée", text: `${who} a publié « ${list(files_, 1)} » sur ${list(pl, 3)}`, go: "#publie" };
+    else if (r.action === "scheduled_cancel") n = { icon: "", title: "Publication annulée", text: `${who} a annulé une publication programmée`, go: "#planning" };
+    else if (r.action === "create_shop") n = { icon: "", title: "Nouvelle boutique", text: `${who} a ajouté la boutique « ${d.name || ""} »`, go: "#comptes" };
+    else if (r.action === "drive_rename") n = { icon: "", title: "Créa renommée", text: `${who} a renommé « ${d.name || ""} »`, go: "#bibliotheque" };
+    else if (r.action === "login_fail") n = { icon: "#c2412d", title: "Connexion refusée", text: "Quelqu'un a essayé d'entrer avec un mauvais code", go: "#reglages" };
+    if (n) out.push({ ...n, ts: r.ts });
+  }
+  for (const f of files || []) {
+    if (isFolder(f) || uploaded.has(f.name) || !f.createdTime) continue;
+    if (Date.now() - new Date(f.createdTime) > 14 * 86400e3) continue;
+    const by = f.owners?.[0]?.displayName;
+    out.push({ icon: "", thumb: f.thumbnailLink ? f.id : null, title: isVideo(f) ? "Nouvelle vidéo dans le Drive" : "Nouveau fichier dans le Drive", text: `« ${f.name} »${by ? " ajoutée par " + by : ""}`, ts: f.createdTime, go: "#bibliotheque", fid: f.id });
+  }
+  return out.sort((a, b) => new Date(b.ts) - new Date(a.ts));
+}
+function notifCard(n, i = 0) {
+  const icon = n.icon && !n.icon.startsWith("#") ? pdot(n.icon) : `<i class="nt-ic" ${n.icon ? `style="background:${n.icon}"` : ""}><span>N</span></i>`;
+  return `<a class="nt" href="${n.go}" style="--i:${i}">${icon}<span class="nt-b"><span class="nt-t"><b>${esc(n.title)}</b><em>${ago(n.ts)}</em></span><span class="nt-x">${esc(n.text)}</span></span>${n.thumb ? `<i class="nt-th" style="background-image:url('/api/thumb/${esc(n.thumb)}')"></i>` : ""}</a>`;
+}
+async function drawNotifs() {
+  const el = $("#heroNotif"); if (!el) return;
+  let j = []; try { j = await api("/api/journal"); } catch {}
+  S.notifs = buildNotifs(j, S.files);
+  if (!$("#heroNotif")) return;
+  const n = S.notifs;
+  el.innerHTML = `<div class="nt-h"><b>Notifications</b>${n.length ? `<button onclick="openNotifs()">Tout voir</button>` : ""}</div>` +
+    (n.length ? `<div class="nt-stack ${n.length > 1 ? "multi" : ""}" onclick="if(!event.target.closest('.open'))this.classList.toggle('open')">${n.slice(0, 3).map(notifCard).join("")}</div>`
+      : `<div class="nt-stack"><div class="nt"><i class="nt-ic"><span>N</span></i><span class="nt-b"><span class="nt-t"><b>Tout est calme</b></span><span class="nt-x">Les ajouts, publications et plannings s'afficheront ici.</span></span></div></div>`);
+  el.querySelectorAll(".nt-stack.multi:not(.open) .nt").forEach(a => a.addEventListener("click", ev => { const st = a.closest(".nt-stack"); if (!st.classList.contains("open")) { ev.preventDefault(); st.classList.add("open"); } }));
+}
+function openNotifs() {
+  openSheet(`<h2 id="sheet-title">Notifications</h2><p class="muted" style="margin-top:0">Ce qui s'est passé récemment, pour toute l'équipe.</p>
+    <div class="nt-list">${(S.notifs || []).slice(0, 40).map(n => notifCard(n)).join("")}</div>`);
+  document.querySelectorAll(".nt-list .nt").forEach(a => a.addEventListener("click", closeSheet));
+}
+
 /* ---------- Publié ---------- */
 async function viewPublished() {
   render(head("Publié", "Historique des envois sur les réseaux, avec les stats quand les réseaux les donnent.", `<button class="btn icon" onclick="reload()" aria-label="Actualiser">${ic("refresh")}</button>`) + `<div id="pb" class="list">${'<div class="skel" style="height:92px"></div>'.repeat(3)}</div>`);

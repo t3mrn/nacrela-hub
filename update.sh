@@ -8,6 +8,7 @@ mkdir -p $H/web/static/logos
 for f in server.py core.py webapp.py web/index.html web/login.html web/static/app.css web/static/app.js web/static/logos/facebook.png web/static/logos/instagram.png web/static/logos/pinterest.png web/static/logos/threads.png web/static/logos/tiktok.png web/static/logos/x.png web/static/logos/youtube.png ; do
   curl -fsSL "$SRC/$f?$(date +%s)" -o "$H/$f"
 done
+V=$(date +%s); sed -i "s#/static/app.css\"#/static/app.css?v=$V\"#; s#/static/app.js\"#/static/app.js?v=$V\"#" $H/web/index.html $H/web/login.html
 $H/.venv/bin/pip install -q httpx python-multipart
 grep -q HUB_STUDIO_DOMAIN /etc/systemd/system/nacrela-hub.service || \
   sed -i "/^Environment=HUB_DOMAIN=/a Environment=HUB_STUDIO_DOMAIN=$STUDIO" /etc/systemd/system/nacrela-hub.service
