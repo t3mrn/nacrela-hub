@@ -492,4 +492,7 @@ img.pdot.logo-youtube,img.pdot.logo-pinterest{box-shadow:0 0 0 1px var(--line),0
 .wk-b{scrollbar-width:none}
 .wk-b::-webkit-scrollbar{display:none}
 .hrs span{transform:translateY(-7px)}
-.hrs span:first-child{visibility:hidden}
+.hrs span:first-child{transform:none}
+.hrs span{line-height:14px;font-size:clamp(9.5px,calc(var(--H) * .45),11px)}
+.wk.compact .hrs span{transform:translateY(-6px)}
+.wk.compact .hrs span:first-child{transform:none}
