@@ -672,17 +672,17 @@ async function viewSettings() {
         <label for="gsec">Secret client</label><input id="gsec" type="password" autocomplete="off">
         <p class="tiny muted">URI de redirection à mettre dans Google Cloud : <code>${esc(m.redirect_uri)}</code></p>
         <button class="btn" id="gSave">Enregistrer</button></details>
-      ${m.google_connected ? `<div class="row" style="margin-top:12px"><button class="btn ghost" onclick="newFolder(this)">Créer un nouveau dossier Drive pour ce shop</button></div>
-        <p class="tiny muted">Seulement si l'import échoue sur le dossier actuel : un dossier créé par l'appli accepte toujours les imports.</p>` : ""}
+
     </div>
     <div class="card"><div class="card-h"><span class="circle">${ic("clock")}</span><h2>Mon code d'accès</h2></div><p class="muted">${m.has_code ? "Ton code perso est actif." : "Choisis un code facile à retenir pour te connecter (au lieu du long jeton)."} Chacun choisit le sien, il est enregistré chiffré.</p>
       <label for="mc">Nouveau code</label><div class="row"><input id="mc" type="password" inputmode="text" autocomplete="new-password" style="flex:1;min-width:0"><button class="btn primary" id="mcGo">Enregistrer</button></div></div>
-    </div></div><div><div class="card"><div class="card-h"><span class="circle">${ic("sparkle")}</span><h2>Claude</h2></div><p class="muted">Le même serveur est branché à Claude (connecteur « Nacrela Hub ») : tu peux aussi lui demander de publier, planifier ou sortir les stats.</p>
+    </div><div><div class="card"><div class="card-h"><span class="circle">${ic("sparkle")}</span><h2>Claude</h2></div><p class="muted">Le même serveur est branché à Claude (connecteur « Nacrela Hub ») : tu peux aussi lui demander de publier, planifier ou sortir les stats.</p>
       <p class="tiny">Adresse du connecteur : <code>${esc(m.mcp_url)}</code></p></div>
     <div class="card"><div class="card-h"><span class="circle">${ic("chart")}</span><h2>Journal</h2></div><div id="jr" class="tiny muted">Chargement…</div></div></div></div>`);
   $("#mcGo").onclick = async () => { try { await api("/api/my-code", { method: "POST", json: { code: $("#mc").value } }); toast("Code enregistré ✓"); $("#mc").value = ""; } catch (e) { toast(e.message, true); } };
   $("#gSave").onclick = async () => { try { await api("/api/google/client", { method: "POST", json: { client_id: $("#gid").value, client_secret: $("#gsec").value } }); toast("Enregistré"); viewSettings(); } catch (e) { toast(e.message, true); } };
-  try { const j = await api("/api/journal"); $("#jr").innerHTML = j.slice(0, 40).map(r => `<div>${fmtDate(r.ts)} · <b>${esc(r.who)}</b> · ${esc(r.action)}</div>`).join("") || "Vide."; } catch (e) { $("#jr").textContent = e.message; }
+  try { const j = await api("/api/journal"); const AF = { login: "connexion", login_fail: "connexion refusée", upload: "import de créa", publish: "publication", scheduled_cancel: "publication annulée", google_connected: "Google connecté", google_client_set: "accès Google configuré", code_changed: "code d'accès changé", create_shop: "boutique ajoutée", drive_rename: "créa renommée", drive_move: "créa déplacée", drive_create_folder: "dossier créé", shop_folder: "dossier de boutique créé", web_error: "erreur" };
+    $("#jr").innerHTML = j.slice(0, 40).map(r => `<div>${fmtDate(r.ts)} · <b>${esc(WHO_NAME(r.who))}</b> · ${esc(AF[r.action] || r.action)}</div>`).join("") || "Vide."; } catch (e) { $("#jr").textContent = e.message; }
 }
 async function newFolder(btn) {
   btn.disabled = true;
