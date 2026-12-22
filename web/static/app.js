@@ -282,7 +282,7 @@ function openFile(id) {
 }
 const PEOPLE = { "tqouuoff@gmail.com": "Téo", "j.lelay2507@gmail.com": "Associé", "nacrelastudio@gmail.com": "Nacrela Studio" };
 function addedBy(f) {
-  const w = f.appProperties?.nh_who; if (w) return WHO_NAME(w);
+  const w = f.appProperties?.nh_who || S.upBy?.[f.name]; if (w) return WHO_NAME(w);
   const o = f.owners?.[0]; return (o && (PEOPLE[o.emailAddress] || o.displayName)) || "inconnu";
 }
 async function deleteFile(id, btn) {
@@ -555,7 +555,7 @@ function buildNotifs(journal, files) {
     const who = WHO_NAME(r.who), files_ = d.files || [];
     const pl = (d.platforms || []).map(p => PLAT_NAME[p] || p);
     let n = null;
-    if (r.action === "upload") { files_.forEach(f => uploaded.add(f)); n = { icon: "", title: "Nouvelle créa", text: `${who} a ajouté ${files_.length > 1 ? files_.length + " créas" : "« " + (files_[0] || "une créa") + " »"} dans le Drive`, go: "#bibliotheque" }; }
+    if (r.action === "upload") { files_.forEach(f => { uploaded.add(f); (S.upBy ||= {})[f] ||= r.who; }); n = { icon: "", title: "Nouvelle créa", text: `${who} a ajouté ${files_.length > 1 ? files_.length + " créas" : "« " + (files_[0] || "une créa") + " »"} dans le Drive`, go: "#bibliotheque" }; }
     else if (r.action === "publish" && d.scheduled_at) n = { icon: (d.platforms || [])[0], title: "Publication planifiée", text: `${who} a programmé « ${list(files_, 1)} » sur ${list(pl, 3)} · ${new Date(d.scheduled_at).toLocaleString("fr-FR", { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}`, go: "#planning" };
     else if (r.action === "publish") n = { icon: (d.platforms || [])[0], title: "Vidéo publiée", text: `${who} a publié « ${list(files_, 1)} » sur ${list(pl, 3)}`, go: "#publie" };
     else if (r.action === "scheduled_cancel") n = { icon: "", title: "Publication annulée", text: `${who} a annulé une publication programmée`, go: "#planning" };
@@ -585,7 +585,9 @@ setInterval(() => { const t = $("#lkTime"), d = $("#lkDate"); if (t) { const l =
 async function drawNotifs() {
   const el = $("#heroNotif"); if (!el) return;
   let j = []; try { j = await api("/api/journal"); } catch {}
+  const had = JSON.stringify(S.upBy || {});
   S.notifs = buildNotifs(j, S.files);
+  if (JSON.stringify(S.upBy || {}) !== had && $("#lib")) drawLib();
   if (!$("#heroNotif")) return;
   const n = S.notifs, l = lockTime();
   el.innerHTML = `${n.length ? `<div class="lk-top"><button onclick="openNotifs()">Tout voir</button></div>` : ""}
