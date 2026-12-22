@@ -172,14 +172,18 @@ async function viewLibrary() {
        <a class="kpi" href="#planning"><span class="stack" id="sPlan"></span><span class="circle">${ic("calendar")}</span><b id="kPlan">${S.planned ?? "–"}</b><span>Planifiées</span></a>
        <a class="kpi" href="#comptes"><span class="stack" id="sNet"></span><span class="circle">${ic("link")}</span><b id="kNet">–</b><span>Réseaux connectés</span></a>
      </div>
-     <div class="drop" id="drop"><span class="circle">${ic("upload")}</span><div class="t"><b>Importer des créas</b><span class="tiny muted">Glisse tes fichiers ici, ou choisis-les depuis ton téléphone ou ton PC.</span></div>
-       <label class="btn sm" style="margin:0">Choisir<input type="file" class="fileIn" multiple accept="video/*,image/*" hidden></label><div id="upState"></div></div>
+     <label class="drop" id="drop"><input type="file" class="fileIn" multiple accept="video/*,image/*" hidden>
+       <span class="drop-ic">${ic("upload")}</span>
+       <span class="drop-t"><b class="d-desk">Glisse tes vidéos ici</b><b class="d-mob">Ajouter des vidéos</b><span class="d-desk">ou clique pour les choisir sur ton ordinateur</span><span class="d-mob">Depuis ta galerie ou tes fichiers</span></span>
+       <span class="drop-chips">${["MP4", "MOV", "JPG", "PNG"].map(x => `<i>${x}</i>`).join("")}</span>
+       <span class="btn primary sm drop-btn">${ic("plus")} Parcourir</span>
+     </label><div id="upState"></div>
      <div class="sec-h"><div class="crumbs" id="crumbs"></div><span class="tiny muted" id="cnt"></span></div>
      <div id="lib"><div class="grid">${'<div class="skel" style="aspect-ratio:9/14"></div>'.repeat(4)}</div></div>`);
   document.querySelectorAll(".fileIn").forEach(i => i.onchange = e => uploadFiles(e.target.files));
   const drop = $("#drop");
   drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
-  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondragleave = e => { if (!drop.contains(e.relatedTarget)) drop.classList.remove("over"); };
   drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); uploadFiles(e.dataTransfer.files); };
   $("#q").value = S.q;
   $("#q").oninput = e => { S.q = e.target.value; drawLib(); };
@@ -231,25 +235,30 @@ function toggleSel(id) {
 
 async function uploadFiles(list) {
   if (!list || !list.length) return;
-  const st = $("#upState");
-  const total = [...list].reduce((a, f) => a + f.size, 0);
-  st.innerHTML = `<p class="tiny" id="upTxt">Envoi de ${list.length} fichier(s), ${fmtSize(total)}…</p><div class="prog"><i id="upBar"></i></div>`;
+  const st = $("#upState"), files = [...list];
+  const total = files.reduce((a, f) => a + f.size, 0);
+  st.innerHTML = `<div class="up"><span class="up-ic">${ic(files.some(f => f.type.startsWith("video/")) ? "video" : "image")}</span>
+    <span class="up-b"><b>${files.length > 1 ? files.length + " fichiers" : esc(files[0].name)}</b><small id="upTxt">${fmtSize(total)} · préparation…</small><span class="prog"><i id="upBar"></i></span></span><em id="upPct">0 %</em></div>`;
   const fd = new FormData();
   if (S.folder) fd.append("folder", S.folder);
-  [...list].forEach(f => fd.append("files", f, f.name));
+  files.forEach(f => fd.append("files", f, f.name));
   const xhr = new XMLHttpRequest();
   xhr.open("POST", `/api/shops/${S.shop.id}/upload`);
   xhr.setRequestHeader("X-NH", "1");
-  xhr.upload.onprogress = e => { if (e.lengthComputable) { const p = e.loaded / e.total * 100; $("#upBar").style.width = p + "%"; if (p >= 100) $("#upTxt").textContent = "Envoi vers le Drive…"; } };
+  xhr.upload.onprogress = e => { if (!e.lengthComputable) return; const p = Math.round(e.loaded / e.total * 100);
+    $("#upBar").style.width = p + "%"; $("#upPct").textContent = p + " %";
+    $("#upTxt").textContent = p >= 100 ? "Envoi vers le Drive…" : `${fmtSize(e.loaded)} sur ${fmtSize(e.total)}`; };
   xhr.onload = () => {
     let d = {}; try { d = JSON.parse(xhr.responseText); } catch {}
-    if (xhr.status >= 300 || d.error) { st.innerHTML = `<p class="err">${esc(d.error || "Échec de l'envoi")}</p>` + (String(d.error || "").includes("Google") ? `<p class="tiny"><a href="#reglages">Connecter Google dans Réglages</a></p>` : ""); return; }
-    toast(`${d.uploaded.length} créa(s) ajoutée(s) au Drive`); viewLibrary();
+    if (xhr.status >= 300 || d.error) { st.innerHTML = `<div class="up err-box"><span class="up-ic">${ic("x")}</span><span class="up-b"><b>L'envoi n'a pas marché</b><small>${esc(d.error || "Erreur " + xhr.status)}</small></span>${String(d.error || "").includes("Google") || String(d.error || "").includes("invalid_grant") ? `<a class="btn sm" href="#reglages">Connecter Google</a>` : `<button class="btn sm" onclick="$('#upState').innerHTML=''">OK</button>`}</div>`; return; }
+    toast(`${d.uploaded.length} créa(s) ajoutée(s) au Drive ✓`); CACHE.clear(); viewLibrary();
   };
-  xhr.onerror = () => st.innerHTML = `<p class="err">Connexion perdue pendant l'envoi.</p>`;
+  xhr.onerror = () => st.innerHTML = `<div class="up err-box"><span class="up-ic">${ic("x")}</span><span class="up-b"><b>Connexion perdue pendant l'envoi</b><small>Réessaie avec une bonne connexion.</small></span></div>`;
   xhr.send(fd);
 }
-
+/* glisser-déposer n'importe où sur la page */
+window.addEventListener("dragover", e => { if ([...(e.dataTransfer?.types || [])].includes("Files")) { e.preventDefault(); $("#drop")?.classList.add("over"); } });
+window.addEventListener("drop", e => { if (e.dataTransfer?.files?.length) { e.preventDefault(); $("#drop")?.classList.remove("over"); if ($("#drop")) uploadFiles(e.dataTransfer.files); } });
 function openSheet(html) { $("#sheet-body").innerHTML = html; $("#sheet").hidden = false; document.body.style.overflow = "hidden"; }
 function closeSheet() { $("#sheet").hidden = true; document.body.style.overflow = ""; $("#sheet-body").innerHTML = ""; }
 function openFile(id) {
