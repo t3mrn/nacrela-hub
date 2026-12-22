@@ -29,7 +29,7 @@ CFG_FILE = SECRETS / "config.json"
 OAUTH_CLIENT_FILE = SECRETS / "google_oauth_client.json"
 OAUTH_TOKEN_FILE = SECRETS / "google_oauth_token.json"
 CONFIGURED = CFG_FILE.exists() and (SECRETS / "google.json").exists()
-DRIVE_SCOPE_USER = ["https://www.googleapis.com/auth/drive.file"]
+DRIVE_SCOPE_USER = ["https://www.googleapis.com/auth/drive"]  # accès au dossier commun partagé (pas seulement aux fichiers créés par le site)
 FOLDER_MIME = "application/vnd.google-apps.folder"
 FIELDS = "id,name,mimeType,size,modifiedTime,createdTime,parents,webViewLink,thumbnailLink,videoMediaMetadata,owners(displayName)"
 
@@ -160,6 +160,15 @@ def user_drive():
     return build("drive", "v3", credentials=creds, cache_discovery=False)
 
 
+def google_ok() -> bool:
+    """Connecté avec le bon niveau d'accès (Drive complet) ?"""
+    try:
+        tok = json.loads(OAUTH_TOKEN_FILE.read_text())
+    except Exception:
+        return False
+    return "https://www.googleapis.com/auth/drive" in (tok.get("scope") or "").split()
+
+
 def create_app_folder(name: str) -> str:
     """Folder owned by the user (via OAuth), shared with the service account so it can read it."""
     ud = user_drive()
@@ -177,7 +186,7 @@ def upload_to_drive(path: Path, name: str, folder_id: str, mime: str | None) -> 
     if not ud:
         raise RuntimeError("Google n'est pas connecté (Réglages → Connecter Google).")
     media = MediaFileUpload(str(path), mimetype=mime or None, resumable=True, chunksize=16 * 1024 * 1024)
-    req = ud.files().create(body={"name": name, "parents": [folder_id]}, media_body=media, fields="id,name")
+    req = ud.files().create(body={"name": name, "parents": [folder_id]}, media_body=media, fields="id,name", supportsAllDrives=True)
     resp = None
     while resp is None:
         _, resp = req.next_chunk()

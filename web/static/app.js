@@ -664,7 +664,7 @@ async function viewSettings() {
   const m = S.me = await api("/api/me").catch(() => S.me);
   render(head("Réglages", "Connexions et infos techniques.") + `
     <div class="grid2"><div><div class="card"><div class="card-h"><span class="circle"><img src="/static/logos/google.png" alt="" class="g-ic"></span><h2>Import depuis le téléphone / PC</h2></div>
-      ${m.google_connected ? `<p><span class="chip ok">Google connecté</span> Les imports vont dans le Drive.</p>` :
+      ${m.google_connected ? `<p><span class="chip ok">Google connecté</span> ${m.google_email ? esc(m.google_email) + " · " : ""}les imports vont dans le dossier commun du Drive.</p>` :
       `<p class="muted">Pour envoyer des fichiers dans le Drive depuis ce site, il faut relier un compte Google une fois. ${m.google_client ? "" : "D'abord, colle l'ID client et le secret Google (créés dans Google Cloud)."}</p>`}
       ${m.google_client ? `<a class="btn ${m.google_connected ? "" : "primary"}" href="/google/connect"><img src="/static/logos/google.png" alt="" class="g-ic sm"> ${m.google_connected ? "Reconnecter Google" : "Connecter Google"}</a>` : ""}
       <details ${m.google_client ? "" : "open"} style="margin-top:12px"><summary class="tiny">ID client Google</summary>

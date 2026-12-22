@@ -128,6 +128,13 @@ async def logout(req: Request):
     return r
 
 
+def _google_email() -> str:
+    try:
+        return json.loads(core.OAUTH_TOKEN_FILE.read_text()).get("email", "")
+    except Exception:
+        return ""
+
+
 # ---------------- API ----------------
 def _sid(req) -> int:
     return int(req.path_params["sid"])
@@ -137,7 +144,7 @@ def _sid(req) -> int:
 async def me(req: Request):
     return JSONResponse({
         "who": core.WHO.get(), "shops": core.shops(), "timezone": core.TZ_DEFAULT,
-        "google_client": bool(core.oauth_client()), "google_connected": core.OAUTH_TOKEN_FILE.exists(),
+        "google_client": bool(core.oauth_client()), "google_connected": core.google_ok(), "google_email": _google_email(),
         "sa_email": core.SA_EMAIL, "redirect_uri": f"https://{core.STUDIO_DOMAIN}/google/callback",
         "mcp_url": f"https://{core.DOMAIN}/mcp", "has_code": core.WHO.get() in _codes(),
     })
@@ -375,7 +382,7 @@ async def google_connect(req: Request):
     state = pysecrets.token_urlsafe(16)
     q = urllib.parse.urlencode({
         "client_id": cl["client_id"], "redirect_uri": f"https://{core.STUDIO_DOMAIN}/google/callback",
-        "response_type": "code", "scope": " ".join(core.DRIVE_SCOPE_USER), "access_type": "offline",
+        "response_type": "code", "scope": " ".join(core.DRIVE_SCOPE_USER + ["openid", "email"]), "access_type": "offline",
         "prompt": "consent", "state": state, "include_granted_scopes": "true"})
     r = RedirectResponse("https://accounts.google.com/o/oauth2/v2/auth?" + q)
     r.set_cookie("nh_state", state, max_age=600, httponly=True, secure=True, samesite="lax")
@@ -398,7 +405,13 @@ async def google_callback(req: Request):
     tok = r.json()
     if "refresh_token" not in tok:
         return PlainTextResponse("Google n'a pas renvoyé d'accès durable. Réessaie depuis Réglages.", status_code=400)
-    core.OAUTH_TOKEN_FILE.write_text(json.dumps({"refresh_token": tok["refresh_token"]}))
+    email = ""
+    try:
+        async with httpx.AsyncClient(timeout=10) as h:
+            email = (await h.get("https://www.googleapis.com/oauth2/v3/userinfo", headers={"Authorization": "Bearer " + tok["access_token"]})).json().get("email", "")
+    except Exception:
+        pass
+    core.OAUTH_TOKEN_FILE.write_text(json.dumps({"refresh_token": tok["refresh_token"], "scope": tok.get("scope", ""), "email": email}))
     core.OAUTH_TOKEN_FILE.chmod(0o600)
     core.WHO.set(who)
     core.log("google_connected", {})
