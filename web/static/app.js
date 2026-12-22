@@ -148,7 +148,7 @@ function head(title, sub, actions = "", search = false) {
       <button class="acct-mini" aria-label="Boutique et compte" onclick="toggleMenu(event,this)">${shopBadge(S.shop)}</button></div>
     <div class="topbar">${search ? `<div class="search">${ic("search")}<input id="q" type="search" placeholder="Rechercher…" autocomplete="off"></div>` : ""}
       <div class="row">${actions}</div></div>
-    <div class="head"><h1>${title}</h1><p class="muted">${sub}</p></div>`;
+    <div class="head"><h1>${title}</h1>${sub ? `<p class="muted">${sub}</p>` : ""}</div>`;
 }
 function render(html) { $("#view").innerHTML = html; fillShops(); }
 const thumbDot = id => `<i class="sth" style="background-image:url('/api/thumb/${esc(id)}')"></i>`;
@@ -161,10 +161,9 @@ const emptyBox = (icon, txt, extra = "") => `<div class="empty"><span class="cir
 
 /* ---------- Bibliothèque ---------- */
 async function viewLibrary() {
-  render(head("Bibliothèque", "Toutes les créas du dossier Drive. Ajoute-les ici ou directement dans Drive.",
+  render(head("Bibliothèque", "",
     `<button class="btn icon" onclick="reload()" aria-label="Actualiser">${ic("refresh")}</button><label class="btn primary" style="margin:0">${ic("plus")}<span class="lbl">Importer</span><input type="file" class="fileIn" multiple accept="video/*,image/*" hidden></label>`, true) +
-    `<div class="hero"><div class="pill"><i>${ic("video")}</i><i>${ic("send")}</i><span>Drive · ${esc(S.shop.name)}</span></div>
-       <h2>Tes créas, prêtes à partir.</h2><p>Choisis une vidéo, les réseaux et l'heure. Le reste part tout seul.</p></div>
+    `<div class="hero"><h2>Tes créas, prêtes à partir.</h2><p>Choisis une vidéo, les réseaux et l'heure. Le reste part tout seul.</p></div>
      <div class="kpis">
        <div class="kpi"><span class="stack" id="sVid"></span><span class="circle">${ic("video")}</span><b id="kVid">–</b><span>Vidéos</span></div>
        <div class="kpi"><span class="stack" id="sImg"></span><span class="circle">${ic("image")}</span><b id="kImg">–</b><span>Photos</span></div>
