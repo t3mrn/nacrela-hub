@@ -241,6 +241,14 @@ async def rename_file(req: Request):
 
 
 @guard
+async def delete_file(req: Request):
+    b = await req.json()
+    shop = core.shop(int(b["shop_id"]))
+    folder = b.get("folder") or shop["folder_id"]
+    return JSONResponse(await run_in_threadpool(core.delete, req.path_params["fid"], folder))
+
+
+@guard
 async def publish(req: Request):
     b = await req.json()
     shop = core.shop(int(b["shop_id"]))
@@ -455,6 +463,7 @@ routes = [
     Route("/api/media/{fid}", media),
     Route("/api/thumb/{fid}", thumb),
     Route("/api/files/{fid}/rename", rename_file, methods=["POST"]),
+    Route("/api/files/{fid}/delete", delete_file, methods=["POST"]),
     Route("/api/publish", publish, methods=["POST"]),
     Route("/api/scheduled", scheduled),
     Route("/api/scheduled/{jid}", cancel_scheduled, methods=["DELETE"]),

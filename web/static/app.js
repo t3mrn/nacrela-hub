@@ -4,6 +4,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const PLATS = [["instagram","Instagram"],["tiktok","TikTok"],["youtube","YouTube"],["facebook","Facebook"],["x","X"],["threads","Threads"],["pinterest","Pinterest"]];
 const PLAT_NAME = Object.fromEntries(PLATS);
 const ICONS = {
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
   left: '<path d="M15 6l-6 6 6 6"/>',
   right: '<path d="M9 6l6 6-6 6"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
@@ -224,7 +225,7 @@ function tile(f) {
     <button class="chk" aria-label="Sélectionner" onclick="event.stopPropagation();toggleSel('${esc(f.id)}')">${ic(S.sel.has(f.id) ? "check" : "plus")}</button>
     <div class="th" style="${f.thumbnailLink ? `background-image:url('/api/thumb/${esc(f.id)}')` : ""}">${f.thumbnailLink ? "" : ic(isVideo(f) ? "video" : "image", "lg")}
       <span class="kind">${ic(isVideo(f) ? "video" : "image")}${isVideo(f) ? "Vidéo" + (dur ? " · " + dur : "") : isImage(f) ? "Photo" : "Fichier"}</span></div>
-    <div class="nm">${esc(f.name)}</div><div class="dt">${d} · ${fmtSize(f.size)}</div></div>`;
+    <div class="nm">${esc(f.name)}</div><div class="dt">${d} · ${esc(addedBy(f))}</div></div>`;
 }
 function openFolder(id) { S.folder = id; S.q = ""; clearSel(); S.rt++; viewLibrary(); scrollTo(0, 0); }
 function updateSel() { const b = $("#selbar"); b.hidden = !S.sel.size || (location.hash && location.hash !== "#bibliotheque"); $("#selTxt").textContent = `${S.sel.size} sélectionnée(s)`; }
@@ -269,14 +270,29 @@ function openFile(id) {
   const media = isVideo(f) ? `<video src="/api/media/${esc(id)}" controls playsinline preload="metadata"></video>`
     : isImage(f) ? `<img class="pv" src="/api/media/${esc(id)}" alt="${esc(f.name)}">` : "";
   openSheet(`<h2 id="sheet-title" style="padding-right:30px;word-break:break-word">${esc(f.name)}</h2>${media}
-    <p class="tiny muted">${fmtSize(f.size)} · ajouté ${fmtDate(f.createdTime)}${f.owners?.[0]?.displayName ? " par " + esc(f.owners[0].displayName) : ""}</p>
+    <p class="tiny muted">${fmtSize(f.size)} · ajouté ${fmtDate(f.createdTime)} par <b>${esc(addedBy(f))}</b></p>
     <div class="row" style="margin-top:12px">
       <button class="btn primary" onclick="openPublish(['${esc(id)}'])">${ic("send")} Publier / planifier</button>
       <button class="btn" onclick="toggleSel('${esc(id)}');closeSheet()">${ic(S.sel.has(id) ? "x" : "plus")} ${S.sel.has(id) ? "Retirer" : "Sélectionner"}</button>
       <button class="btn icon" aria-label="Renommer" onclick="renameFile('${esc(id)}')">${ic("edit")}</button>
+      <button class="btn icon danger" aria-label="Supprimer" title="Supprimer" onclick="deleteFile('${esc(id)}',this)">${ic("trash")}</button>
       ${f.webViewLink ? `<a class="btn icon" aria-label="Ouvrir dans Drive" href="${esc(f.webViewLink)}" target="_blank" rel="noopener">${ic("ext")}</a>` : ""}
     </div>
     <div id="renameBox"></div>`);
+}
+const PEOPLE = { "tqouuoff@gmail.com": "Téo", "j.lelay2507@gmail.com": "Associé", "nacrelastudio@gmail.com": "Nacrela Studio" };
+function addedBy(f) {
+  const w = f.appProperties?.nh_who; if (w) return WHO_NAME(w);
+  const o = f.owners?.[0]; return (o && (PEOPLE[o.emailAddress] || o.displayName)) || "inconnu";
+}
+async function deleteFile(id, btn) {
+  if (btn.dataset.ok !== "1") { btn.dataset.ok = "1"; btn.classList.remove("icon"); btn.innerHTML = `${ic("trash")} Supprimer du Drive ?`; return; }
+  btn.disabled = true;
+  try {
+    const r = await api(`/api/files/${id}/delete`, { method: "POST", json: { shop_id: S.shop.id, folder: S.folder || "" } });
+    toast(r.how === "corbeille" ? "Créa supprimée (corbeille Drive, 30 jours)" : "Créa retirée du dossier");
+    S.sel.delete(id); closeSheet(); viewLibrary();
+  } catch (e) { toast(e.message, true); btn.disabled = false; }
 }
 function renameFile(id) {
   const f = S.files.find(x => x.id === id);
@@ -544,6 +560,7 @@ function buildNotifs(journal, files) {
     else if (r.action === "publish") n = { icon: (d.platforms || [])[0], title: "Vidéo publiée", text: `${who} a publié « ${list(files_, 1)} » sur ${list(pl, 3)}`, go: "#publie" };
     else if (r.action === "scheduled_cancel") n = { icon: "", title: "Publication annulée", text: `${who} a annulé une publication programmée`, go: "#planning" };
     else if (r.action === "create_shop") n = { icon: "", title: "Nouvelle boutique", text: `${who} a ajouté la boutique « ${d.name || ""} »`, go: "#comptes" };
+    else if (r.action === "drive_delete") n = { icon: "", title: "Créa supprimée", text: `${who} a supprimé « ${d.name || "une créa"} »`, go: "#bibliotheque" };
     else if (r.action === "drive_rename") n = { icon: "", title: "Créa renommée", text: `${who} a renommé « ${d.name || ""} »`, go: "#bibliotheque" };
     else if (r.action === "login_fail") n = { icon: "#c2412d", title: "Connexion refusée", text: "Quelqu'un a essayé d'entrer avec un mauvais code", go: "#reglages" };
     if (n) out.push({ ...n, ts: r.ts });
@@ -695,7 +712,7 @@ async function viewSettings() {
     <div class="card"><div class="card-h"><span class="circle">${ic("chart")}</span><h2>Journal</h2></div><div id="jr" class="tiny muted">Chargement…</div></div></div></div>`);
   $("#mcGo").onclick = async () => { try { await api("/api/my-code", { method: "POST", json: { code: $("#mc").value } }); toast("Code enregistré ✓"); $("#mc").value = ""; } catch (e) { toast(e.message, true); } };
   $("#gSave").onclick = async () => { try { await api("/api/google/client", { method: "POST", json: { client_id: $("#gid").value, client_secret: $("#gsec").value } }); toast("Enregistré"); viewSettings(); } catch (e) { toast(e.message, true); } };
-  try { const j = await api("/api/journal"); const AF = { login: "connexion", login_fail: "connexion refusée", upload: "import de créa", publish: "publication", scheduled_cancel: "publication annulée", google_connected: "Google connecté", google_client_set: "accès Google configuré", code_changed: "code d'accès changé", create_shop: "boutique ajoutée", drive_rename: "créa renommée", drive_move: "créa déplacée", drive_create_folder: "dossier créé", shop_folder: "dossier de boutique créé", web_error: "erreur" };
+  try { const j = await api("/api/journal"); const AF = { login: "connexion", login_fail: "connexion refusée", upload: "import de créa", publish: "publication", scheduled_cancel: "publication annulée", google_connected: "Google connecté", google_client_set: "accès Google configuré", code_changed: "code d'accès changé", create_shop: "boutique ajoutée", drive_rename: "créa renommée", drive_delete: "créa supprimée", drive_move: "créa déplacée", drive_create_folder: "dossier créé", shop_folder: "dossier de boutique créé", web_error: "erreur" };
     $("#jr").innerHTML = j.slice(0, 40).map(r => `<div>${fmtDate(r.ts)} · <b>${esc(WHO_NAME(r.who))}</b> · ${esc(AF[r.action] || r.action)}</div>`).join("") || "Vide."; } catch (e) { $("#jr").textContent = e.message; }
 }
 async function newFolder(btn) {

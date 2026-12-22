@@ -31,7 +31,7 @@ OAUTH_TOKEN_FILE = SECRETS / "google_oauth_token.json"
 CONFIGURED = CFG_FILE.exists() and (SECRETS / "google.json").exists()
 DRIVE_SCOPE_USER = ["https://www.googleapis.com/auth/drive"]  # accès au dossier commun partagé (pas seulement aux fichiers créés par le site)
 FOLDER_MIME = "application/vnd.google-apps.folder"
-FIELDS = "id,name,mimeType,size,modifiedTime,createdTime,parents,webViewLink,thumbnailLink,videoMediaMetadata,owners(displayName)"
+FIELDS = "id,name,mimeType,size,modifiedTime,createdTime,parents,webViewLink,thumbnailLink,videoMediaMetadata,owners(displayName,emailAddress),appProperties"
 
 CFG: dict = {}
 up = None
@@ -186,7 +186,8 @@ def upload_to_drive(path: Path, name: str, folder_id: str, mime: str | None) -> 
     if not ud:
         raise RuntimeError("Google n'est pas connecté (Réglages → Connecter Google).")
     media = MediaFileUpload(str(path), mimetype=mime or None, resumable=True, chunksize=16 * 1024 * 1024)
-    req = ud.files().create(body={"name": name, "parents": [folder_id]}, media_body=media, fields="id,name", supportsAllDrives=True)
+    body = {"name": name, "parents": [folder_id], "appProperties": {"nh_who": WHO.get()}}
+    req = ud.files().create(body=body, media_body=media, fields="id,name", supportsAllDrives=True)
     resp = None
     while resp is None:
         _, resp = req.next_chunk()
@@ -264,6 +265,21 @@ def move(file_id: str, to_folder_id: str) -> dict:
                              removeParents=",".join(cur.get("parents", [])), fields="id,name,parents", **_q()).execute()
     log("drive_move", f)
     return f
+
+
+def delete(file_id: str, folder_id: str) -> dict:
+    """Met la créa à la corbeille (récupérable 30 jours). Si le compte connecté n'en est pas propriétaire,
+    Google l'interdit : on la retire alors du dossier commun."""
+    ud = user_drive() or drive
+    name = file_meta(file_id).get("name", "")
+    try:
+        ud.files().update(fileId=file_id, body={"trashed": True}, supportsAllDrives=True).execute()
+        how = "corbeille"
+    except Exception:
+        ud.files().update(fileId=file_id, removeParents=folder_id, supportsAllDrives=True).execute()
+        how = "retirée du dossier"
+    log("drive_delete", {"name": name, "how": how})
+    return {"ok": True, "name": name, "how": how}
 
 
 def rename(file_id: str, new_name: str) -> dict:
