@@ -4,6 +4,8 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const PLATS = [["instagram","Instagram"],["tiktok","TikTok"],["youtube","YouTube"],["facebook","Facebook"],["x","X"],["threads","Threads"],["pinterest","Pinterest"]];
 const PLAT_NAME = Object.fromEntries(PLATS);
 const ICONS = {
+  left: '<path d="M15 6l-6 6 6 6"/>',
+  right: '<path d="M9 6l6 6-6 6"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
   arrow: '<path d="M7 17L17 7M8 7h9v9"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
@@ -163,7 +165,7 @@ const emptyBox = (icon, txt, extra = "") => `<div class="empty"><span class="cir
 async function viewLibrary() {
   render(head("Bibliothèque", "",
     `<button class="btn icon" onclick="reload()" aria-label="Actualiser">${ic("refresh")}</button><label class="btn primary" style="margin:0">${ic("plus")}<span class="lbl">Importer</span><input type="file" class="fileIn" multiple accept="video/*,image/*" hidden></label>`, true) +
-    `<div class="hero"><h2>Tes créas, prêtes à partir.</h2><p>Choisis une vidéo, les réseaux et l'heure. Le reste part tout seul.</p></div>
+    `<div class="hero"><div class="hero-l"><h2>Tes créas, prêtes à partir.</h2><p>Choisis une vidéo, les réseaux et l'heure. Le reste part tout seul.</p></div><div class="hero-w" id="heroWeek"></div></div>
      <div class="kpis">
        <div class="kpi"><span class="stack" id="sVid"></span><span class="circle">${ic("video")}</span><b id="kVid">–</b><span>Vidéos</span></div>
        <div class="kpi"><span class="stack" id="sImg"></span><span class="circle">${ic("image")}</span><b id="kImg">–</b><span>Photos</span></div>
@@ -183,6 +185,7 @@ async function viewLibrary() {
   $("#q").oninput = e => { S.q = e.target.value; drawLib(); };
   connectedPlatforms().then(c => { const k = $("#kNet"); if (k) k.textContent = c ? c.length : "–"; drawStack("sNet", (c || []).map(pdot), (c || []).length); });
   drawStack("sPlan", (S.plannedIds || []).map(thumbDot), S.planned);
+  drawHeroWeek(); loadEvents().then(drawHeroWeek);
   try {
     const d = await api(`/api/shops/${S.shop.id}/files` + (S.folder ? `?folder=${encodeURIComponent(S.folder)}` : ""));
     S.files = d.files;
@@ -337,24 +340,135 @@ function postRow(p, extra = "") {
     <div class="chips">${plats.map(x => `<span class="chip">${pdot(x)}${esc(PLAT_NAME[x] || x)}</span>`).join("")}${extra}</div>
   </div></div>`;
 }
+/* ---------- Planning (calendrier) ---------- */
+const PLAT_BG = { tiktok: "#e4f6f5", instagram: "#fbe8f1", youtube: "#fdeaea", facebook: "#e8f0fe", x: "#efefef", threads: "#f0eef3", pinterest: "#fbe9ea" };
+const DAYS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
+const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+const startOfWeek = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const hm = d => d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+S.cal = { mode: innerWidth < 760 ? "day" : "week", day: new Date(), month: new Date(), filter: new Set() };
+
+function jobEvents(d) {
+  const jobs = arr(d.upload_post).filter(j => !j.user || j.user === S.shop.up_user || j.profile_username === S.shop.up_user);
+  const loc = Object.fromEntries(d.local.filter(p => p.job_id).map(p => [String(p.job_id), p]));
+  return jobs.map(j => {
+    const id = String(j.job_id || j.id), l = loc[id] || {};
+    const when = new Date(j.scheduled_date || l.scheduled_at);
+    let plats = j.platforms || l.platforms || []; if (typeof plats === "string") { try { plats = JSON.parse(plats); } catch { plats = [plats]; } }
+    let files = []; try { files = JSON.parse(l.file_ids || "[]"); } catch {}
+    let names = ""; try { names = JSON.parse(l.file_names || "[]").join(", "); } catch {}
+    return { id, when, plats, files, title: names || j.title || "Publication", caption: l.caption || j.title || "", who: l.who };
+  }).filter(e => !isNaN(e.when)).sort((a, b) => a.when - b.when);
+}
+async function loadEvents() { try { S.events = jobEvents(await api("/api/scheduled")); } catch (e) { S.events = S.events || []; S.evErr = e.message; } return S.events; }
+const visibleEvents = () => (S.events || []).filter(e => !S.cal.filter.size || e.plats.some(p => S.cal.filter.has(p)));
+
 async function viewPlanning() {
-  render(head("Planning", "Ce qui va partir, et quand. Tu peux annuler une publication tant qu'elle n'est pas partie.", `<button class="btn icon" onclick="reload()" aria-label="Actualiser">${ic("refresh")}</button><a class="btn primary" href="#bibliotheque">${ic("plus")} Programmer</a>`) + `<div id="pl" class="list">${'<div class="skel" style="height:92px"></div>'.repeat(3)}</div>`);
-  try {
-    const d = await api("/api/scheduled");
-    const jobs = arr(d.upload_post).filter(j => !j.user || j.user === S.shop.up_user || j.profile_username === S.shop.up_user);
-    const localByJob = Object.fromEntries(d.local.filter(p => p.job_id).map(p => [p.job_id, p]));
-    jobs.sort((a, b) => String(a.scheduled_date).localeCompare(String(b.scheduled_date)));
-    $("#pl").innerHTML = jobs.length ? jobs.map(j => {
-      const jid = j.job_id || j.id; const loc = localByJob[jid] || {};
-      return postRow({ ...j, ...loc, scheduled_date: j.scheduled_date || loc.scheduled_at },
-        `<button class="btn danger sm" onclick="cancelJob('${esc(jid)}',this)">Annuler</button>`);
-    }).join("") : emptyBox("calendar", "Rien de planifié.<br>Choisis une créa dans la Bibliothèque pour la programmer.", `<a class="btn primary" href="#bibliotheque">Aller à la bibliothèque</a>`);
-  } catch (e) { $("#pl").innerHTML = `<div class="card">${esc(e.message)}</div>`; }
+  render(head("Planning", "", `<button class="btn icon" onclick="reload()" aria-label="Actualiser">${ic("refresh")}</button><a class="btn primary" href="#bibliotheque">${ic("plus")}<span class="lbl">Programmer</span></a>`) +
+    `<div class="cal"><aside class="cal-side card" id="calSide"></aside><section class="cal-main card" id="calMain"><div class="skel" style="height:420px"></div></section></div>`);
+  await loadEvents();
+  drawCal();
+}
+function drawCal() {
+  if (!$("#calMain")) return;
+  drawMini(); drawMain();
+}
+function drawMini() {
+  const m = S.cal.month, y = m.getFullYear(), mo = m.getMonth();
+  const first = startOfWeek(new Date(y, mo, 1)), today = new Date();
+  const evDays = new Set(visibleEvents().map(e => e.when.toDateString()));
+  let cells = "";
+  for (let i = 0; i < 42; i++) {
+    const d = addDays(first, i), out = d.getMonth() !== mo;
+    if (i === 35 && out) break;
+    cells += `<button class="md ${out ? "out" : ""} ${sameDay(d, S.cal.day) ? "sel" : ""} ${sameDay(d, today) ? "today" : ""}" onclick="pickDay(${d.getTime()})">${d.getDate()}${evDays.has(d.toDateString()) ? "<i></i>" : ""}</button>`;
+  }
+  const used = [...new Set((S.events || []).flatMap(e => e.plats))];
+  $("#calSide").innerHTML = `<div class="mini-h"><button class="btn icon sm" aria-label="Mois précédent" onclick="shiftMonth(-1)">${ic("left")}</button>
+      <b>${m.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}</b>
+      <button class="btn icon sm" aria-label="Mois suivant" onclick="shiftMonth(1)">${ic("right")}</button></div>
+    <div class="mini">${DAYS.map(x => `<span>${x[0]}</span>`).join("")}${cells}</div>
+    <div class="cal-sec rs">Réseaux</div>
+    <div class="cal-filters">${(used.length ? used : PLATS.map(p => p[0]).slice(0, 5)).map(p => `<label class="cf"><input type="checkbox" ${!S.cal.filter.size || S.cal.filter.has(p) ? "checked" : ""} onchange="toggleFilter('${p}')">${pdot(p)}<span>${esc(PLAT_NAME[p] || p)}</span><em>${(S.events || []).filter(e => e.plats.includes(p)).length}</em></label>`).join("")}</div>
+    <div class="cal-sec">À venir</div>
+    <div class="upnext">${visibleEvents().filter(e => e.when >= new Date()).slice(0, 4).map(e => `<button class="un" onclick="openEvent('${esc(e.id)}')"><span class="un-d"><b>${e.when.getDate()}</b>${e.when.toLocaleDateString("fr-FR", { month: "short" }).replace(".", "")}</span><span class="un-t"><b>${esc(e.title)}</b><small>${hm(e.when)} · ${e.plats.map(p => PLAT_NAME[p] || p).join(", ")}</small></span></button>`).join("") || `<p class="tiny muted" style="margin:4px 2px">Rien de prévu.</p>`}</div>`;
+}
+function drawMain() {
+  const c = S.cal, mode = c.mode, base = c.day;
+  let title, body;
+  if (mode === "month") {
+    title = base.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+    const first = startOfWeek(new Date(base.getFullYear(), base.getMonth(), 1)), today = new Date();
+    let cells = "";
+    for (let i = 0; i < 42; i++) {
+      const d = addDays(first, i); if (i === 35 && d.getMonth() !== base.getMonth()) break;
+      const ev = visibleEvents().filter(e => sameDay(e.when, d));
+      cells += `<div class="mc ${d.getMonth() !== base.getMonth() ? "out" : ""}" onclick="pickDay(${d.getTime()},'day')"><span class="${sameDay(d, today) ? "today" : ""}">${d.getDate()}</span>${ev.slice(0, 3).map(e => `<button class="mpill" style="background:${PLAT_BG[e.plats[0]] || "#f2eeec"}" onclick="event.stopPropagation();openEvent('${esc(e.id)}')">${pdot(e.plats[0])}${hm(e.when)} ${esc(e.title)}</button>`).join("")}${ev.length > 3 ? `<small>+${ev.length - 3}</small>` : ""}</div>`;
+    }
+    body = `<div class="mgrid">${DAYS.map(x => `<span class="mh">${x}</span>`).join("")}${cells}</div>`;
+  } else {
+    const days = mode === "week" ? [...Array(7)].map((_, i) => addDays(startOfWeek(base), i)) : [new Date(base.getFullYear(), base.getMonth(), base.getDate())];
+    title = mode === "week" ? `${days[0].getDate()} – ${days[6].toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}` : base.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+    const evs = visibleEvents().filter(e => days.some(d => sameDay(d, e.when)));
+    const hours = evs.map(e => e.when.getHours());
+    const h0 = Math.max(0, Math.min(8, ...hours) - (hours.length ? 1 : 0)), h1 = Math.min(24, Math.max(22, ...hours.map(h => h + 2)));
+    const H = 64, now = new Date(), today = new Date();
+    const cols = days.map(d => {
+      const list = evs.filter(e => sameDay(e.when, d));
+      const items = list.map(e => {
+        const top = (e.when.getHours() + e.when.getMinutes() / 60 - h0) * H;
+        const th = e.files[0] ? `<i class="ev-th" style="background-image:url('/api/thumb/${esc(e.files[0])}')"></i>` : "";
+        return `<button class="ev" style="top:${top}px;background:${PLAT_BG[e.plats[0]] || "#f2eeec"}" onclick="openEvent('${esc(e.id)}')">
+          <span class="ev-tag">${e.plats.slice(0, 4).map(pdot).join("")}<em>${hm(e.when)}</em></span>
+          <span class="ev-b">${th}<span><b>${esc(e.title)}</b>${e.caption && e.caption !== e.title ? `<small>${esc(e.caption)}</small>` : ""}</span></span></button>`;
+      }).join("");
+      const line = sameDay(d, now) && now.getHours() >= h0 && now.getHours() < h1 ? `<div class="now" style="top:${(now.getHours() + now.getMinutes() / 60 - h0) * H}px"></div>` : "";
+      return `<div class="col">${items}${line}</div>`;
+    }).join("");
+    const nowTag = days.some(d => sameDay(d, now)) && now.getHours() >= h0 && now.getHours() < h1 ? `<span class="now-tag" style="top:${(now.getHours() + now.getMinutes() / 60 - h0) * H}px">${hm(now)}</span>` : "";
+    body = `<div class="wk" style="--n:${days.length}">
+      <div class="wk-h"><span class="tz">Paris</span>${days.map(d => `<button class="dh ${sameDay(d, today) ? "today" : ""}" onclick="pickDay(${d.getTime()},'day')">${d.toLocaleDateString("fr-FR", { weekday: mode === "day" ? "long" : "short" }).replace(".", "")} <b>${d.getDate()}</b></button>`).join("")}</div>
+      <div class="wk-b" id="wkb"><div class="hrs">${[...Array(h1 - h0)].map((_, i) => `<span style="height:${H}px">${String(h0 + i).padStart(2, "0")}:00</span>`).join("")}${nowTag}</div>
+        <div class="cols" style="height:${(h1 - h0) * H}px;background-size:100% ${H}px">${cols}</div></div></div>
+      ${evs.length ? "" : `<p class="tiny muted" style="text-align:center;margin:14px 0 0">Rien de programmé ${mode === "week" ? "cette semaine" : "ce jour-là"}. <a href="#bibliotheque">Programmer une créa</a></p>`}`;
+  }
+  $("#calMain").innerHTML = `<div class="cal-top">
+      <div class="seg cal-seg">${[["day", "Jour"], ["week", "Semaine"], ["month", "Mois"]].map(([k, n]) => `<label><input type="radio" name="cm" ${mode === k ? "checked" : ""} onchange="setMode('${k}')">${n}</label>`).join("")}</div>
+      <div class="row cal-nav"><button class="btn icon sm" aria-label="Précédent" onclick="shift(-1)">${ic("left")}</button><button class="btn sm" onclick="pickDay(Date.now())">Aujourd'hui</button><button class="btn icon sm" aria-label="Suivant" onclick="shift(1)">${ic("right")}</button></div>
+    </div><h2 class="cal-title">${title}</h2>${S.evErr ? `<p class="err">${esc(S.evErr)}</p>` : ""}${body}`;
+}
+function setMode(m) { S.cal.mode = m; drawMain(); }
+function shift(n) { const c = S.cal; c.day = c.mode === "month" ? new Date(c.day.getFullYear(), c.day.getMonth() + n, 1) : addDays(c.day, n * (c.mode === "week" ? 7 : 1)); c.month = new Date(c.day); drawCal(); }
+function shiftMonth(n) { S.cal.month = new Date(S.cal.month.getFullYear(), S.cal.month.getMonth() + n, 1); drawMini(); }
+function pickDay(t, mode) { S.cal.day = new Date(t); S.cal.month = new Date(t); if (mode) S.cal.mode = mode; else if (innerWidth < 760 && S.cal.mode === "month") S.cal.mode = "day"; drawCal(); }
+function toggleFilter(p) { const f = S.cal.filter; const all = [...new Set((S.events || []).flatMap(e => e.plats))];
+  if (!f.size) all.filter(x => x !== p).forEach(x => f.add(x)); else if (f.has(p)) f.delete(p); else f.add(p);
+  if (f.size === all.length) f.clear(); drawCal(); }
+function openEvent(id) {
+  const e = (S.events || []).find(x => x.id === id); if (!e) return;
+  const media = e.files[0] ? `<img class="pv" src="/api/thumb/${esc(e.files[0])}" alt="">` : "";
+  openSheet(`<h2 id="sheet-title" style="padding-right:40px;word-break:break-word">${esc(e.title)}</h2>
+    <p class="muted" style="margin-top:0">${e.when.toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}${e.who ? " · par " + esc(e.who) : ""}</p>${media}
+    <div class="chips">${e.plats.map(p => `<span class="chip">${pdot(p)}${esc(PLAT_NAME[p] || p)}</span>`).join("")}</div>
+    ${e.caption ? `<p style="white-space:pre-wrap">${esc(e.caption)}</p>` : ""}
+    <div class="row" style="margin-top:16px"><button class="btn danger" onclick="cancelJob('${esc(e.id)}',this)">${ic("x")} Annuler la publication</button><button class="btn" data-close>Fermer</button></div>`);
 }
 async function cancelJob(jid, btn) {
-  if (btn.dataset.ok !== "1") { btn.dataset.ok = "1"; btn.textContent = "Sûr ? Toucher encore"; return; }
+  if (btn.dataset.ok !== "1") { btn.dataset.ok = "1"; btn.innerHTML = "Sûr ? Appuie encore"; return; }
   btn.disabled = true;
-  try { await api(`/api/scheduled/${encodeURIComponent(jid)}`, { method: "DELETE" }); toast("Publication annulée"); viewPlanning(); refreshCounts(); } catch (e) { toast(e.message, true); btn.disabled = false; }
+  try { await api(`/api/scheduled/${encodeURIComponent(jid)}`, { method: "DELETE" }); toast("Publication annulée"); closeSheet(); refreshCounts(); if ($("#calMain")) { await loadEvents(); drawCal(); } } catch (e) { toast(e.message, true); btn.disabled = false; }
+}
+
+/* mini planning de la semaine dans la carte de la bibliothèque */
+function drawHeroWeek() {
+  const el = $("#heroWeek"); if (!el) return;
+  const ws = startOfWeek(new Date()), today = new Date(), ev = S.events || [];
+  const next = ev.find(e => e.when >= today);
+  el.innerHTML = `<div class="hw-h"><b>Cette semaine</b><a href="#planning">Planning ${ic("arrow")}</a></div>
+    <div class="hw-days">${[...Array(7)].map((_, i) => { const d = addDays(ws, i), n = ev.filter(e => sameDay(e.when, d)).length;
+      return `<a href="#planning" onclick="S.cal.day=new Date(${d.getTime()});S.cal.mode='day'" class="hw-d ${sameDay(d, today) ? "today" : ""} ${d < today && !sameDay(d, today) ? "past" : ""}"><span>${DAYS[i][0]}</span><b>${d.getDate()}</b>${n ? `<i>${n}</i>` : "<i class='z'></i>"}</a>`; }).join("")}</div>
+    <div class="hw-next">${next ? `${ic("clock")}<span><b>${esc(next.title)}</b><small>${next.when.toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit" })} · ${next.plats.slice(0, 3).map(pdot).join("")}</small></span>` : `${ic("calendar")}<span><b>Rien de programmé</b><small>Choisis une créa pour la planifier</small></span>`}</div>`;
 }
 
 /* ---------- Publié ---------- */
