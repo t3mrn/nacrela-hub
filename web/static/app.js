@@ -37,9 +37,36 @@ const PLOGO = {
   pinterest: '<text x="12" y="17" text-anchor="middle" font-size="15" font-weight="800" fill="#fff" font-family="Georgia,serif">P</text>'
 };
 const pdot = k => `<i class="pdot" style="background:${PCOL[k] || "#999"}" title="${esc(PLAT_NAME[k] || k)}">${PLOGO[k] ? `<svg viewBox="0 0 24 24" width="62%" height="62%" aria-hidden="true">${PLOGO[k]}</svg>` : esc((PLAT_NAME[k] || k)[0])}</i>`;
-const S = { me: null, shop: null, folder: null, sel: new Set(), files: [] };
+const S = { me: null, shop: null, folder: null, sel: new Set(), files: [], rt: 0, q: "", view: () => {} };
 
+/* Cache : les pages s'affichent tout de suite avec les dernières données, puis se mettent à jour en silence. */
+const CACHE = new Map(), INFLIGHT = new Map();
 async function api(path, opt = {}) {
+  const get = !opt.method || opt.method === "GET";
+  if (!get) { const d = await rawApi(path, opt); CACHE.clear(); return d; }
+  const c = CACHE.get(path);
+  if (c) {
+    if (Date.now() - c.t > 5000 && !INFLIGHT.has(path)) {
+      const rt = S.rt;
+      fetchGet(path).then(d => { if (JSON.stringify(d) !== c.s && rt === S.rt) softRefresh(); }).catch(() => {});
+    }
+    return JSON.parse(c.s);
+  }
+  return fetchGet(path);
+}
+function fetchGet(path) {
+  if (INFLIGHT.has(path)) return INFLIGHT.get(path);
+  const pr = rawApi(path).then(d => { CACHE.set(path, { s: JSON.stringify(d), t: Date.now() }); return d; }).finally(() => INFLIGHT.delete(path));
+  INFLIGHT.set(path, pr);
+  return pr;
+}
+let _soft;
+function softRefresh() {
+  clearTimeout(_soft);
+  _soft = setTimeout(() => { if (!$("#sheet").hidden || document.activeElement?.matches("input,textarea,select") && document.activeElement.id !== "q") return; const y = scrollY; S.soft = true; S.view(); setTimeout(() => { scrollTo(0, y); S.soft = false; }, 30); }, 150);
+}
+function reload() { CACHE.clear(); S.view(); refreshCounts(); }
+async function rawApi(path, opt = {}) {
   const o = { headers: { "X-NH": "1" }, ...opt };
   if (o.json) { o.body = JSON.stringify(o.json); o.headers["Content-Type"] = "application/json"; delete o.json; }
   const r = await fetch(path, o);
@@ -104,18 +131,20 @@ function toggleMenu(e, btn) {
   m.style.width = mob ? "min(300px, calc(100vw - 32px))" : Math.max(r.width, 260) + "px";
   m.style.top = mob ? (r.bottom + 8) + "px" : Math.max(12, r.top - m.offsetHeight - 8) + "px";
 }
-function setShop(id) { S.shop = S.me.shops.find(s => s.id === id); S.folder = null; clearSel(); try { localStorage.setItem("nh_shop", id); } catch {} fillShops(); route(); }
+function setShop(id) { S.shop = S.me.shops.find(s => s.id === id); S.folder = null; S.q = ""; clearSel(); try { localStorage.setItem("nh_shop", id); } catch {} fillShops(); route(); }
 function route() {
   const v = (location.hash || "#bibliotheque").slice(1);
   document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", a.dataset.v === v));
   if (v !== "bibliotheque") $("#selbar").hidden = true;
-  ({ bibliotheque: viewLibrary, planning: viewPlanning, publie: viewPublished, comptes: viewAccounts, reglages: viewSettings }[v] || viewLibrary)();
+  S.rt++; S.view = { bibliotheque: viewLibrary, planning: viewPlanning, publie: viewPublished, comptes: viewAccounts, reglages: viewSettings }[v] || viewLibrary;
+  S.view();
   window.scrollTo(0, 0);
+  const vw = $("#view"); vw.classList.remove("enter"); void vw.offsetWidth; vw.classList.add("enter");
 }
 function head(title, sub, actions = "", search = false) {
   return `<div class="mobile-top"><span class="l"><span class="brand-mark sm">N</span>Nacrela Studio</span>
       <button class="acct-mini" aria-label="Boutique et compte" onclick="toggleMenu(event,this)">${shopBadge(S.shop)}</button></div>
-    <div class="topbar">${search ? `<div class="search">${ic("search")}<input id="q" type="search" placeholder="Rechercher une créa…" autocomplete="off"></div>` : ""}
+    <div class="topbar">${search ? `<div class="search">${ic("search")}<input id="q" type="search" placeholder="Rechercher…" autocomplete="off"></div>` : ""}
       <div class="row">${actions}</div></div>
     <div class="head"><h1>${title}</h1><p class="muted">${sub}</p></div>`;
 }
@@ -131,7 +160,7 @@ const emptyBox = (icon, txt, extra = "") => `<div class="empty"><span class="cir
 /* ---------- Bibliothèque ---------- */
 async function viewLibrary() {
   render(head("Bibliothèque", "Toutes les créas du dossier Drive. Ajoute-les ici ou directement dans Drive.",
-    `<button class="btn icon" onclick="viewLibrary()" aria-label="Actualiser">${ic("refresh")}</button><label class="btn primary" style="margin:0">${ic("plus")} Importer<input type="file" class="fileIn" multiple accept="video/*,image/*" hidden></label>`, true) +
+    `<button class="btn icon" onclick="reload()" aria-label="Actualiser">${ic("refresh")}</button><label class="btn primary" style="margin:0">${ic("plus")}<span class="lbl">Importer</span><input type="file" class="fileIn" multiple accept="video/*,image/*" hidden></label>`, true) +
     `<div class="hero"><div class="pill"><i>${ic("video")}</i><i>${ic("send")}</i><span>Drive · ${esc(S.shop.name)}</span></div>
        <h2>Tes créas, prêtes à partir.</h2><p>Choisis une vidéo, les réseaux et l'heure. Le reste part tout seul.</p></div>
      <div class="kpis">
@@ -149,7 +178,8 @@ async function viewLibrary() {
   drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
   drop.ondragleave = () => drop.classList.remove("over");
   drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); uploadFiles(e.dataTransfer.files); };
-  $("#q").oninput = () => drawLib();
+  $("#q").value = S.q;
+  $("#q").oninput = e => { S.q = e.target.value; drawLib(); };
   connectedPlatforms().then(c => { const k = $("#kNet"); if (k) k.textContent = c ? c.length : "–"; drawStack("sNet", (c || []).map(pdot), (c || []).length); });
   drawStack("sPlan", (S.plannedIds || []).map(thumbDot), S.planned);
   try {
@@ -166,7 +196,7 @@ async function viewLibrary() {
   } catch (e) { $("#lib").innerHTML = emptyBox("x", "Impossible de lire le Drive : " + esc(e.message)); }
 }
 function drawLib() {
-  const q = ($("#q")?.value || "").toLowerCase().trim();
+  const q = (S.q || "").toLowerCase().trim();
   const list = S.files.filter(f => !q || f.name.toLowerCase().includes(q));
   $("#cnt").textContent = `${list.filter(f => !isFolder(f)).length} fichier(s)`;
   if (!list.length) { $("#lib").innerHTML = q ? emptyBox("search", "Aucune créa ne correspond.") : emptyBox("sparkle", "Aucune créa ici pour l'instant.<br>Importe une vidéo ou dépose-la dans le Drive."); return; }
@@ -184,7 +214,7 @@ function tile(f) {
       <span class="kind">${ic(isVideo(f) ? "video" : "image")}${isVideo(f) ? "Vidéo" + (dur ? " · " + dur : "") : isImage(f) ? "Photo" : "Fichier"}</span></div>
     <div class="nm">${esc(f.name)}</div><div class="dt">${d} · ${fmtSize(f.size)}</div></div>`;
 }
-function openFolder(id) { S.folder = id; clearSel(); viewLibrary(); }
+function openFolder(id) { S.folder = id; S.q = ""; clearSel(); S.rt++; viewLibrary(); scrollTo(0, 0); }
 function updateSel() { const b = $("#selbar"); b.hidden = !S.sel.size || (location.hash && location.hash !== "#bibliotheque"); $("#selTxt").textContent = `${S.sel.size} sélectionnée(s)`; }
 function clearSel() { S.sel.clear(); document.querySelectorAll(".tile.sel").forEach(t => { t.classList.remove("sel"); const c = t.querySelector(".chk"); if (c) c.innerHTML = ic("plus"); }); updateSel(); }
 function toggleSel(id) {
@@ -307,7 +337,7 @@ function postRow(p, extra = "") {
   </div></div>`;
 }
 async function viewPlanning() {
-  render(head("Planning", "Ce qui va partir, et quand. Tu peux annuler une publication tant qu'elle n'est pas partie.", `<button class="btn icon" onclick="viewPlanning()" aria-label="Actualiser">${ic("refresh")}</button><a class="btn primary" href="#bibliotheque">${ic("plus")} Programmer</a>`) + `<div id="pl" class="list">${'<div class="skel" style="height:92px"></div>'.repeat(3)}</div>`);
+  render(head("Planning", "Ce qui va partir, et quand. Tu peux annuler une publication tant qu'elle n'est pas partie.", `<button class="btn icon" onclick="reload()" aria-label="Actualiser">${ic("refresh")}</button><a class="btn primary" href="#bibliotheque">${ic("plus")} Programmer</a>`) + `<div id="pl" class="list">${'<div class="skel" style="height:92px"></div>'.repeat(3)}</div>`);
   try {
     const d = await api("/api/scheduled");
     const jobs = arr(d.upload_post).filter(j => !j.user || j.user === S.shop.up_user || j.profile_username === S.shop.up_user);
@@ -328,7 +358,7 @@ async function cancelJob(jid, btn) {
 
 /* ---------- Publié ---------- */
 async function viewPublished() {
-  render(head("Publié", "Historique des envois sur les réseaux, avec les stats quand les réseaux les donnent.", `<button class="btn icon" onclick="viewPublished()" aria-label="Actualiser">${ic("refresh")}</button>`) + `<div id="pb" class="list">${'<div class="skel" style="height:92px"></div>'.repeat(3)}</div>`);
+  render(head("Publié", "Historique des envois sur les réseaux, avec les stats quand les réseaux les donnent.", `<button class="btn icon" onclick="reload()" aria-label="Actualiser">${ic("refresh")}</button>`) + `<div id="pb" class="list">${'<div class="skel" style="height:92px"></div>'.repeat(3)}</div>`);
   try {
     const d = await api("/api/history");
     const hist = arr(d.upload_post);
@@ -400,7 +430,7 @@ function newShop() {
 
 /* ---------- Réglages ---------- */
 async function viewSettings() {
-  const m = S.me = await api("/api/me");
+  const m = S.me = await api("/api/me").catch(() => S.me);
   render(head("Réglages", "Connexions et infos techniques.") + `
     <div class="grid2"><div><div class="card"><div class="card-h"><span class="circle">${ic("google")}</span><h2>Import depuis le téléphone / PC</h2></div>
       ${m.google_connected ? `<p><span class="chip ok">Google connecté</span> Les imports vont dans le Drive.</p>` :
