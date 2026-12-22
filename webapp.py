@@ -128,6 +128,17 @@ async def logout(req: Request):
     return r
 
 
+NAMES_FILE = core.DATA / "names.json"
+DEFAULT_NAMES = {"teo": "Téo", "pote": "Jules"}
+
+
+def _names() -> dict:
+    try:
+        return {**DEFAULT_NAMES, **json.loads(NAMES_FILE.read_text())}
+    except Exception:
+        return dict(DEFAULT_NAMES)
+
+
 def _google_email() -> str:
     try:
         return json.loads(core.OAUTH_TOKEN_FILE.read_text()).get("email", "")
@@ -144,7 +155,7 @@ def _sid(req) -> int:
 async def me(req: Request):
     return JSONResponse({
         "who": core.WHO.get(), "shops": core.shops(), "timezone": core.TZ_DEFAULT,
-        "google_client": bool(core.oauth_client()), "google_connected": core.google_ok(), "google_email": _google_email(),
+        "google_client": bool(core.oauth_client()), "google_connected": core.google_ok(), "names": _names(), "google_email": _google_email(),
         "sa_email": core.SA_EMAIL, "redirect_uri": f"https://{core.STUDIO_DOMAIN}/google/callback",
         "mcp_url": f"https://{core.DOMAIN}/mcp", "has_code": core.WHO.get() in _codes(),
     })
@@ -363,6 +374,20 @@ async def set_my_code(req: Request):
 
 
 @guard
+async def set_my_name(req: Request):
+    name = str((await req.json()).get("name", "")).strip()[:30]
+    if not name:
+        return JSONResponse({"error": "prénom vide"}, status_code=400)
+    try:
+        cur = json.loads(NAMES_FILE.read_text())
+    except Exception:
+        cur = {}
+    cur[core.WHO.get()] = name
+    NAMES_FILE.write_text(json.dumps(cur, ensure_ascii=False))
+    return JSONResponse({"ok": True, "names": _names()})
+
+
+@guard
 async def journal(req: Request):
     with core.db() as c:
         rows = c.execute("select ts,who,action,detail from journal order by ts desc limit 100").fetchall()
@@ -471,6 +496,7 @@ routes = [
     Route("/api/post-stats/{rid}", post_stats),
     Route("/api/journal", journal),
     Route("/api/my-code", set_my_code, methods=["POST"]),
+    Route("/api/my-name", set_my_name, methods=["POST"]),
     Route("/api/google/client", google_client, methods=["POST"]),
     Mount("/static", StaticFiles(directory=WEB / "static"), name="static"),
 ]

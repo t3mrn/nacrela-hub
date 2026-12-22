@@ -93,7 +93,7 @@ function arr(x) { if (Array.isArray(x)) return x; if (!x || typeof x !== "object
 /* ---------- shell ---------- */
 async function boot() {
   try { S.me = await api("/api/me"); } catch (e) { $("#view").innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
-  S.whoName = S.me.who === "teo" ? "Téo" : S.me.who === "pote" ? "Associé" : S.me.who;
+  S.whoName = WHO_NAME(S.me.who);
   const saved = (() => { try { return +localStorage.getItem("nh_shop"); } catch { return 0; } })();
   S.shop = S.me.shops.find(s => s.id === saved) || S.me.shops[0];
   fillShops();
@@ -281,7 +281,7 @@ function openFile(id) {
     </div>
     <div id="renameBox"></div>`);
 }
-const PEOPLE = { "tqouuoff@gmail.com": "Téo", "j.lelay2507@gmail.com": "Associé", "nacrelastudio@gmail.com": "Nacrela Studio" };
+const PEOPLE = { "tqouuoff@gmail.com": "Téo", "j.lelay2507@gmail.com": "Jules", "nacrelastudio@gmail.com": "Nacrela Studio" };
 function addedBy(f) {
   const w = f.appProperties?.nh_who || S.upBy?.[f.name]; if (w) return WHO_NAME(w);
   const o = f.owners?.[0]; return (o && (PEOPLE[o.emailAddress] || o.displayName)) || "inconnu";
@@ -537,7 +537,7 @@ function drawHeroWeek() {
 function heroPick(t) { S.hero.day = new Date(t); drawHeroWeek(); }
 function heroWeek(n) { S.hero.week += n; const ws = addDays(startOfWeek(new Date()), S.hero.week * 7); S.hero.day = S.hero.week === 0 ? new Date() : ws; drawHeroWeek(); }
 /* ---------- notifications (style iOS) ---------- */
-const WHO_NAME = w => w === "teo" ? "Téo" : w === "pote" ? "Associé" : (w || "Quelqu'un");
+const WHO_NAME = w => (S.me?.names || {})[w] || (w === "teo" ? "Téo" : w === "pote" ? "Jules" : (w || "Quelqu'un"));
 function ago(ts) {
   const d = new Date(ts), s = (Date.now() - d) / 1000;
   if (isNaN(d)) return "";
@@ -720,11 +720,14 @@ async function viewSettings() {
         <button class="btn" id="gSave">Enregistrer</button></details>
 
     </div>
+    <div class="card"><div class="card-h"><span class="circle">${ic("edit")}</span><h2>Mon prénom</h2></div><p class="muted">Affiché dans les notifications, le journal et sous les créas que tu ajoutes.</p>
+      <div class="row"><input id="mn" value="${esc(WHO_NAME(m.who))}" maxlength="30" style="flex:1;min-width:0"><button class="btn primary" id="mnGo">Enregistrer</button></div></div>
     <div class="card"><div class="card-h"><span class="circle">${ic("clock")}</span><h2>Mon code d'accès</h2></div><p class="muted">${m.has_code ? "Ton code perso est actif." : "Choisis un code facile à retenir pour te connecter (au lieu du long jeton)."} Chacun choisit le sien, il est enregistré chiffré.</p>
       <label for="mc">Nouveau code</label><div class="row"><input id="mc" type="password" inputmode="text" autocomplete="new-password" style="flex:1;min-width:0"><button class="btn primary" id="mcGo">Enregistrer</button></div></div>
     </div><div><div class="card"><div class="card-h"><span class="circle">${ic("sparkle")}</span><h2>Claude</h2></div><p class="muted">Le même serveur est branché à Claude (connecteur « Nacrela Hub ») : tu peux aussi lui demander de publier, planifier ou sortir les stats.</p>
       <p class="tiny">Adresse du connecteur : <code>${esc(m.mcp_url)}</code></p></div>
     <div class="card"><div class="card-h"><span class="circle">${ic("chart")}</span><h2>Journal</h2></div><div id="jr" class="tiny muted">Chargement…</div></div></div></div>`);
+  $("#mnGo").onclick = async () => { try { const r = await api("/api/my-name", { method: "POST", json: { name: $("#mn").value } }); S.me.names = r.names; S.whoName = WHO_NAME(S.me.who); toast("Prénom enregistré ✓"); } catch (e) { toast(e.message, true); } };
   $("#mcGo").onclick = async () => { try { await api("/api/my-code", { method: "POST", json: { code: $("#mc").value } }); toast("Code enregistré ✓"); $("#mc").value = ""; } catch (e) { toast(e.message, true); } };
   $("#gSave").onclick = async () => { try { await api("/api/google/client", { method: "POST", json: { client_id: $("#gid").value, client_secret: $("#gsec").value } }); toast("Enregistré"); viewSettings(); } catch (e) { toast(e.message, true); } };
   try { const j = await api("/api/journal"); const AF = { login: "connexion", login_fail: "connexion refusée", upload: "import de créa", publish: "publication", scheduled_cancel: "publication annulée", google_connected: "Google connecté", google_client_set: "accès Google configuré", code_changed: "code d'accès changé", create_shop: "boutique ajoutée", drive_rename: "créa renommée", drive_delete: "créa supprimée", drive_move: "créa déplacée", drive_create_folder: "dossier créé", shop_folder: "dossier de boutique créé", web_error: "erreur" };
