@@ -19,8 +19,8 @@ fi
 echo "==> Utilisateur et dossiers"
 id nacrela >/dev/null 2>&1 || useradd --system --home "$HOME_DIR" --shell /usr/sbin/nologin nacrela
 mkdir -p "$HOME_DIR"/{secrets,data}
-mkdir -p "$HOME_DIR/web/static"
-for f in server.py core.py webapp.py web/index.html web/login.html web/static/app.css web/static/app.js; do curl -fsSL "$SRC/$f" -o "$HOME_DIR/$f"; done
+mkdir -p "$HOME_DIR/web/static/logos"
+for f in server.py core.py webapp.py web/index.html web/login.html web/static/app.css web/static/app.js web/static/logos/facebook.png web/static/logos/instagram.png web/static/logos/pinterest.png web/static/logos/threads.png web/static/logos/tiktok.png web/static/logos/x.png web/static/logos/youtube.png ; do curl -fsSL "$SRC/$f" -o "$HOME_DIR/$f"; done
 
 echo "==> Python"
 python3 -m venv "$HOME_DIR/.venv"

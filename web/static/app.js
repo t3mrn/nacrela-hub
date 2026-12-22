@@ -36,7 +36,9 @@ const PLOGO = {
   threads: '<text x="12" y="16.5" text-anchor="middle" font-size="14" font-weight="700" fill="#fff" font-family="Inter,sans-serif">@</text>',
   pinterest: '<text x="12" y="17" text-anchor="middle" font-size="15" font-weight="800" fill="#fff" font-family="Georgia,serif">P</text>'
 };
-const pdot = k => `<i class="pdot" style="background:${PCOL[k] || "#999"}" title="${esc(PLAT_NAME[k] || k)}">${PLOGO[k] ? `<svg viewBox="0 0 24 24" aria-hidden="true">${PLOGO[k]}</svg>` : esc((PLAT_NAME[k] || k)[0])}</i>`;
+const LOGOS = ["instagram", "tiktok", "youtube", "facebook", "x", "threads", "pinterest"];
+const pdot = k => LOGOS.includes(k) ? `<img class="pdot logo logo-${k}" src="/static/logos/${k}.png" alt="${esc(PLAT_NAME[k] || k)}" title="${esc(PLAT_NAME[k] || k)}" loading="lazy" decoding="async">`
+  : `<i class="pdot" style="background:#999">${esc((PLAT_NAME[k] || k)[0])}</i>`;
 const S = { me: null, shop: null, folder: null, sel: new Set(), files: [], rt: 0, q: "", view: () => {} };
 
 /* Cache : les pages s'affichent tout de suite avec les dernières données, puis se mettent à jour en silence. */

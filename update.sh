@@ -4,8 +4,8 @@ set -euo pipefail
 SRC=${SRC:-https://raw.githubusercontent.com/t3mrn/nacrela-hub/main}
 H=/opt/nacrela-hub
 STUDIO=${STUDIO:-studio.nacrelastudio.com}
-mkdir -p $H/web/static
-for f in server.py core.py webapp.py web/index.html web/login.html web/static/app.css web/static/app.js; do
+mkdir -p $H/web/static/logos
+for f in server.py core.py webapp.py web/index.html web/login.html web/static/app.css web/static/app.js web/static/logos/facebook.png web/static/logos/instagram.png web/static/logos/pinterest.png web/static/logos/threads.png web/static/logos/tiktok.png web/static/logos/x.png web/static/logos/youtube.png ; do
   curl -fsSL "$SRC/$f?$(date +%s)" -o "$H/$f"
 done
 $H/.venv/bin/pip install -q httpx python-multipart
