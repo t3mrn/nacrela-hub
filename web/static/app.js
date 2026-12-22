@@ -436,10 +436,48 @@ async function viewPlanning() {
   await loadEvents();
   drawCal();
 }
+const isMob = () => innerWidth < 760;
 function drawCal() {
   if (!$("#calMain")) return;
+  if (isMob()) { $("#calSide").innerHTML = ""; return drawAgenda(); }
   drawMini(); drawMain();
 }
+/* ---- Planning sur téléphone : bande de la semaine + agenda lisible ---- */
+function drawAgenda() {
+  const c = S.cal, sel = new Date(c.day.getFullYear(), c.day.getMonth(), c.day.getDate()), today = new Date(), ws = startOfWeek(sel);
+  const all = visibleEvents(), hasEv = d => all.some(e => sameDay(e.when, d));
+  const used = [...new Set((S.events || []).flatMap(e => e.plats))];
+  const strip = [...Array(7)].map((_, i) => { const d = addDays(ws, i);
+    return `<button class="ag-d ${sameDay(d, sel) ? "sel" : ""} ${sameDay(d, today) ? "today" : ""}" onclick="pickDay(${d.getTime()})"><span>${DAYS[i][0]}</span><b>${d.getDate()}</b><i class="${hasEv(d) ? "on" : ""}"></i></button>`; }).join("");
+  const filters = used.length > 1 ? `<div class="ag-f">${used.map(p => `<button class="ag-fc ${c.off?.has(p) ? "off" : ""}" data-p="${p}" onclick="toggleFilter('${p}')">${pdot(p)}<span>${esc(PLAT_NAME[p] || p)}</span></button>`).join("")}</div>` : "";
+  const dayLabel = d => sameDay(d, today) ? "Aujourd'hui" : sameDay(d, addDays(today, 1)) ? "Demain" : sameDay(d, addDays(today, -1)) ? "Hier" : d.toLocaleDateString("fr-FR", { weekday: "long" });
+  const card = e => `<button class="ag-e" onclick="openEvent('${esc(e.id)}')">
+      <span class="ag-t"><b>${hm(e.when)}</b></span>
+      ${e.files[0] ? `<i class="ag-th" style="background-image:url('/api/thumb/${esc(e.files[0])}')"></i>` : `<i class="ag-th ag-th0">${ic("video")}</i>`}
+      <span class="ag-x"><b>${esc(e.title)}</b><span class="ag-p">${e.plats.slice(0, 5).map(pdot).join("")}${e.who ? `<small>${esc(WHO_NAME(e.who))}</small>` : ""}</span></span>
+      ${ic("right")}</button>`;
+  // jour choisi + les 14 jours suivants qui ont des publications
+  const groups = [];
+  for (let i = 0; i < 21; i++) {
+    const d = addDays(sel, i), list = all.filter(e => sameDay(e.when, d)).sort((a, b) => a.when - b.when);
+    if (i === 0 || list.length) groups.push([d, list]);
+  }
+  const body = groups.map(([d, list], i) => `<section class="ag-g"><h3><span>${dayLabel(d)}</span><em>${d.toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}</em></h3>
+      ${list.length ? list.map(card).join("") : `<div class="ag-empty">Rien de programmé ce jour-là</div>`}</section>`).join("")
+    + (groups.length === 1 ? `<p class="ag-none">Rien de prévu dans les 3 semaines suivantes.</p>` : "");
+  $("#calMain").innerHTML = `<div class="ag-h"><h2>${sel.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}</h2>
+      <div class="ag-nav">${sameDay(sel, today) ? "" : `<button class="ag-today" onclick="pickDay(Date.now())">Aujourd'hui</button>`}<button class="ag-ar" aria-label="Semaine précédente" onclick="agWeek(-1)">${ic("left")}</button><button class="ag-ar" aria-label="Semaine suivante" onclick="agWeek(1)">${ic("right")}</button></div></div>
+    <div class="ag-strip" id="agStrip">${strip}</div>${filters}${S.evErr ? `<p class="err">${esc(S.evErr)}</p>` : ""}<div class="ag-list">${body}</div>`;
+  bindSwipe($("#agStrip"));
+}
+function agWeek(n) { S.cal.day = addDays(S.cal.day, 7 * n); S.cal.month = new Date(S.cal.day); drawCal(); }
+function bindSwipe(el) {
+  let x0 = null, y0 = 0;
+  el.addEventListener("touchstart", e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  el.addEventListener("touchend", e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) agWeek(dx < 0 ? 1 : -1); }, { passive: true });
+}
+let _mobW = isMob();
+addEventListener("resize", () => { if (isMob() !== _mobW) { _mobW = isMob(); if (S.view === viewPlanning) drawCal(); } });
 function drawMini() {
   const m = S.cal.month, y = m.getFullYear(), mo = m.getMonth();
   const first = startOfWeek(new Date(y, mo, 1)), today = new Date();
@@ -545,7 +583,7 @@ function openEvent(id) {
   const e = (S.events || []).find(x => x.id === id); if (!e) return;
   const media = e.files[0] ? `<img class="pv" src="/api/thumb/${esc(e.files[0])}" alt="">` : "";
   openSheet(`<h2 id="sheet-title" style="padding-right:40px;word-break:break-word">${esc(e.title)}</h2>
-    <p class="muted" style="margin-top:0">${e.when.toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}${e.who ? " · par " + esc(e.who) : ""}</p>${media}
+    <p class="muted" style="margin-top:0">${e.when.toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}${e.who ? " · par " + esc(WHO_NAME(e.who)) : ""}</p>${media}
     <div class="chips">${e.plats.map(p => `<span class="chip">${pdot(p)}${esc(PLAT_NAME[p] || p)}</span>`).join("")}</div>
     ${e.caption ? `<p style="white-space:pre-wrap">${esc(e.caption)}</p>` : ""}
     <div class="row" style="margin-top:16px"><button class="btn danger" onclick="cancelJob('${esc(e.id)}',this)">${ic("x")} Annuler la publication</button><button class="btn" data-close>Fermer</button></div>`);
