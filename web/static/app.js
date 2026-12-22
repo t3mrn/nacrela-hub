@@ -59,12 +59,11 @@ function arr(x) { if (Array.isArray(x)) return x; if (!x || typeof x !== "object
 /* ---------- shell ---------- */
 async function boot() {
   try { S.me = await api("/api/me"); } catch (e) { $("#view").innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
-  $("#who").textContent = S.me.who === "teo" ? "Téo" : S.me.who === "pote" ? "Associé" : S.me.who;
-  $("#av").textContent = (S.me.who || "?")[0];
+  S.whoName = S.me.who === "teo" ? "Téo" : S.me.who === "pote" ? "Associé" : S.me.who;
   const saved = (() => { try { return +localStorage.getItem("nh_shop"); } catch { return 0; } })();
   S.shop = S.me.shops.find(s => s.id === saved) || S.me.shops[0];
   fillShops();
-  $("#shop").onchange = e => setShop(+e.target.value);
+  document.addEventListener("click", e => { if (!e.target.closest("#acctMenu,.acct-btn,.acct-mini")) $("#acctMenu").hidden = true; });
   window.addEventListener("hashchange", route);
   document.addEventListener("click", e => { if (e.target.closest("[data-close]")) closeSheet(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#sheet").hidden) closeSheet(); });
@@ -81,10 +80,29 @@ async function refreshCounts() {
   const b = $("#bPlan"); if (b) { b.hidden = !S.planned; b.textContent = S.planned || ""; }
   const k = $("#kPlan"); if (k) k.textContent = S.planned ?? "–";
 }
+const SB_COL = ["#E0428F", "#F5C518", "#4F7CF7", "#2FB57A", "#8E5CF0", "#F0783C"];
+const initials = n => (n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
+const shopBadge = sh => `<i class="sb" style="background:${SB_COL[(sh.id - 1) % SB_COL.length]};color:${(sh.id - 1) % SB_COL.length === 1 ? "#3a2c00" : "#fff"}">${esc(initials(sh.name))}</i>`;
 function fillShops() {
-  const opts = S.me.shops.map(s => `<option value="${s.id}" ${s.id === S.shop.id ? "selected" : ""}>${esc(s.name)}</option>`).join("");
-  $("#shop").innerHTML = opts;
-  document.querySelectorAll(".mshop").forEach(el => el.innerHTML = opts);
+  const cur = $("#sbCur"); if (cur) cur.outerHTML = shopBadge(S.shop).replace('<i class="sb"', '<i class="sb" id="sbCur"');
+  $("#shopName").textContent = S.shop.name;
+  document.querySelectorAll(".acct-mini").forEach(el => el.innerHTML = shopBadge(S.shop));
+}
+function toggleMenu(e, btn) {
+  e.stopPropagation();
+  const m = $("#acctMenu");
+  if (!m.hidden) { m.hidden = true; return; }
+  m.innerHTML = S.me.shops.map(sh => `<button role="menuitem" class="mi ${sh.id === S.shop.id ? "cur" : ""}" onclick="setShop(${sh.id});$('#acctMenu').hidden=true">${shopBadge(sh)}<span>${esc(sh.name)}</span>${sh.id === S.shop.id ? ic("check") : ""}</button>`).join("") +
+    `<button role="menuitem" class="mi" onclick="$('#acctMenu').hidden=true;location.hash='#comptes';setTimeout(newShop,300)"><span class="mi-ic">${ic("plus")}</span><span>Créer une boutique</span></button>
+     <hr><div class="mi user"><span class="avatar">${esc(initials(S.whoName))}</span><span><b>${esc(S.whoName)}</b><small>Accès privé</small></span></div>
+     <a role="menuitem" class="mi" href="#reglages" onclick="$('#acctMenu').hidden=true"><span class="mi-ic">${ic("edit")}</span><span>Mon code d'accès</span></a>
+     <a role="menuitem" class="mi" href="/logout"><span class="mi-ic">${ic("ext")}</span><span>Se déconnecter</span></a>`;
+  m.hidden = false;
+  const r = btn.getBoundingClientRect(), mob = innerWidth < 760;
+  m.style.left = mob ? "auto" : r.left + "px";
+  m.style.right = mob ? "16px" : "auto";
+  m.style.width = mob ? "min(300px, calc(100vw - 32px))" : Math.max(r.width, 260) + "px";
+  m.style.top = mob ? (r.bottom + 8) + "px" : Math.max(12, r.top - m.offsetHeight - 8) + "px";
 }
 function setShop(id) { S.shop = S.me.shops.find(s => s.id === id); S.folder = null; clearSel(); try { localStorage.setItem("nh_shop", id); } catch {} fillShops(); route(); }
 function route() {
@@ -96,7 +114,7 @@ function route() {
 }
 function head(title, sub, actions = "", search = false) {
   return `<div class="mobile-top"><span class="l"><span class="brand-mark sm">N</span>Nacrela Studio</span>
-      ${S.me.shops.length > 1 ? `<select class="mshop" aria-label="Shop" onchange="setShop(+this.value)"></select>` : `<span class="avatar">${esc((S.me.who || "?")[0])}</span>`}</div>
+      <button class="acct-mini" aria-label="Boutique et compte" onclick="toggleMenu(event,this)">${shopBadge(S.shop)}</button></div>
     <div class="topbar">${search ? `<div class="search">${ic("search")}<input id="q" type="search" placeholder="Rechercher une créa…" autocomplete="off"></div>` : ""}
       <div class="row">${actions}</div></div>
     <div class="head"><h1>${title}</h1><p class="muted">${sub}</p></div>`;

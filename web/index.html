@@ -22,8 +22,7 @@
       <a href="#comptes" data-v="comptes" aria-label="Comptes"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.5-4 12.5-4 14 0"/></svg><span>Comptes</span></a>
       <a href="#reglages" data-v="reglages" aria-label="Réglages"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Réglages</span></a>
     </nav>
-    <div class="shop-pick"><label for="shop">Shop actif</label><select id="shop"></select>
-      <div class="who"><span class="avatar" id="av">?</span><div><div id="who" style="font-weight:600;font-size:14px"></div><a href="/logout">Se déconnecter</a></div></div></div>
+    <button class="acct-btn" id="acctBtn" onclick="toggleMenu(event,this)" aria-haspopup="menu"><i class="sb" id="sbCur"></i><span id="shopName"></span><svg class="ic" viewBox="0 0 24 24"><path d="M8 10l4-4 4 4M8 14l4 4 4-4"/></svg></button>
   </aside>
   <main id="view" class="view" aria-live="polite"></main>
 </div>
@@ -36,6 +35,7 @@
     <div id="sheet-body"></div>
   </section>
 </div>
+<div class="menu" id="acctMenu" role="menu" hidden></div>
 <div class="toast" id="toast" hidden></div>
 <div class="selbar" id="selbar" hidden><span id="selTxt"></span><button class="btn" onclick="openPublish([...S.sel])">Publier</button><button class="btn ghost" aria-label="Vider la sélection" onclick="clearSel()">✕</button></div>
 <script src="/static/app.js"></script>
