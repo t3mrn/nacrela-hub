@@ -141,6 +141,7 @@ function route() {
   document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", a.dataset.v === v));
   if (v !== "bibliotheque") $("#selbar").hidden = true;
   S.rt++; S.view = { bibliotheque: viewLibrary, planning: viewPlanning, publie: viewPublished, comptes: viewAccounts, reglages: viewSettings }[v] || viewLibrary;
+  $("#view").classList.toggle("fit", v === "planning");
   S.view();
   window.scrollTo(0, 0);
   const vw = $("#view"); vw.classList.remove("enter"); void vw.offsetWidth; vw.classList.add("enter");
@@ -405,7 +406,7 @@ function drawMini() {
     <div class="upnext">${visibleEvents().filter(e => e.when >= new Date()).slice(0, 4).map(e => `<button class="un" onclick="openEvent('${esc(e.id)}')"><span class="un-d"><b>${e.when.getDate()}</b>${e.when.toLocaleDateString("fr-FR", { month: "short" }).replace(".", "")}</span><span class="un-t"><b>${esc(e.title)}</b><small>${hm(e.when)} · ${e.plats.map(p => PLAT_NAME[p] || p).join(", ")}</small></span></button>`).join("") || `<p class="tiny muted" style="margin:4px 2px">Rien de prévu.</p>`}</div>`;
 }
 function drawMain() {
-  const c = S.cal, mode = c.mode, base = c.day;
+  const c = S.cal, mode = c.mode, base = c.day, keep = $("#wkb")?.scrollTop ?? null;
   let title, body;
   if (mode === "month") {
     title = base.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
@@ -421,34 +422,60 @@ function drawMain() {
     const days = mode === "week" ? [...Array(7)].map((_, i) => addDays(startOfWeek(base), i)) : [new Date(base.getFullYear(), base.getMonth(), base.getDate())];
     title = mode === "week" ? `${days[0].getDate()} – ${days[6].toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}` : base.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
     const evs = visibleEvents().filter(e => days.some(d => sameDay(d, e.when)));
-    const hours = evs.map(e => e.when.getHours());
-    const h0 = Math.max(0, Math.min(8, ...hours) - (hours.length ? 1 : 0)), h1 = Math.min(24, Math.max(22, ...hours.map(h => h + 2)));
-    const H = 64, now = new Date(), today = new Date();
+    const now = new Date(), today = new Date(), H = S.cal.H || 64;
+    const pos = d => (d.getHours() + d.getMinutes() / 60).toFixed(3);
     const cols = days.map(d => {
       const list = evs.filter(e => sameDay(e.when, d));
       const items = list.map(e => {
-        const top = (e.when.getHours() + e.when.getMinutes() / 60 - h0) * H;
         const th = e.files[0] ? `<i class="ev-th" style="background-image:url('/api/thumb/${esc(e.files[0])}')"></i>` : "";
-        return `<button class="ev" style="top:${top}px;background:${PLAT_BG[e.plats[0]] || "#f2eeec"}" onclick="openEvent('${esc(e.id)}')">
+        return `<button class="ev" style="--t:${pos(e.when)};background:${PLAT_BG[e.plats[0]] || "#f2eeec"}" onclick="openEvent('${esc(e.id)}')">
           <span class="ev-tag">${e.plats.slice(0, 4).map(pdot).join("")}<em>${hm(e.when)}</em></span>
           <span class="ev-b">${th}<span><b>${esc(e.title)}</b>${e.caption && e.caption !== e.title ? `<small>${esc(e.caption)}</small>` : ""}</span></span></button>`;
       }).join("");
-      const line = sameDay(d, now) && now.getHours() >= h0 && now.getHours() < h1 ? `<div class="now" style="top:${(now.getHours() + now.getMinutes() / 60 - h0) * H}px"></div>` : "";
+      const line = sameDay(d, now) ? `<div class="now" style="--t:${pos(now)}"></div>` : "";
       return `<div class="col">${items}${line}</div>`;
     }).join("");
-    const nowTag = days.some(d => sameDay(d, now)) && now.getHours() >= h0 && now.getHours() < h1 ? `<span class="now-tag" style="top:${(now.getHours() + now.getMinutes() / 60 - h0) * H}px">${hm(now)}</span>` : "";
-    body = `<div class="wk" style="--n:${days.length}">
+    const nowTag = days.some(d => sameDay(d, now)) ? `<span class="now-tag" style="--t:${pos(now)}">${hm(now)}</span>` : "";
+    body = `<div class="wk ${H < 46 ? "compact" : ""}" id="wk" style="--n:${days.length};--H:${H}px">
       <div class="wk-h"><span class="tz">Paris</span>${days.map(d => `<button class="dh ${sameDay(d, today) ? "today" : ""}" onclick="pickDay(${d.getTime()},'day')">${d.toLocaleDateString("fr-FR", { weekday: mode === "day" ? "long" : "short" }).replace(".", "")} <b>${d.getDate()}</b></button>`).join("")}</div>
-      <div class="wk-b" id="wkb"><div class="hrs">${[...Array(h1 - h0)].map((_, i) => `<span style="height:${H}px">${String(h0 + i).padStart(2, "0")}:00</span>`).join("")}${nowTag}</div>
-        <div class="cols" style="height:${(h1 - h0) * H}px;background-size:100% ${H}px">${cols}</div></div></div>
-      ${evs.length ? "" : `<p class="tiny muted" style="text-align:center;margin:14px 0 0">Rien de programmé ${mode === "week" ? "cette semaine" : "ce jour-là"}. <a href="#bibliotheque">Programmer une créa</a></p>`}`;
+      <div class="wk-b" id="wkb"><div class="hrs">${[...Array(24)].map((_, i) => `<span>${String(i).padStart(2, "0")}:00</span>`).join("")}${nowTag}</div>
+        <div class="cols">${cols}</div>${evs.length ? "" : `<div class="wk-empty">Rien de programmé ${mode === "week" ? "cette semaine" : "ce jour-là"} · <a href="#bibliotheque">Programmer une créa</a></div>`}</div></div>
+      <div class="zoom-hint">${ic("search")} Ctrl + molette (ou pincer) pour zoomer</div>`;
+    S.cal._first = evs.length ? Math.min(...evs.map(e => e.when.getHours() + e.when.getMinutes() / 60)) : (days.some(d => sameDay(d, now)) ? now.getHours() : 8);
   }
   $("#calMain").innerHTML = `<div class="cal-top">
       <div class="seg cal-seg">${[["day", "Jour"], ["week", "Semaine"], ["month", "Mois"]].map(([k, n]) => `<label><input type="radio" name="cm" ${mode === k ? "checked" : ""} onchange="setMode('${k}')">${n}</label>`).join("")}</div>
       <div class="row cal-nav"><button class="btn icon sm" aria-label="Précédent" onclick="shift(-1)">${ic("left")}</button><button class="btn sm" onclick="pickDay(Date.now())">Aujourd'hui</button><button class="btn icon sm" aria-label="Suivant" onclick="shift(1)">${ic("right")}</button></div>
     </div><h2 class="cal-title">${title}</h2>${S.evErr ? `<p class="err">${esc(S.evErr)}</p>` : ""}${body}`;
+  const wb = $("#wkb");
+  if (wb) { wb.scrollTop = keep ?? Math.max(0, (S.cal._first - 1) * (S.cal.H || 64)); bindZoom(wb); }
 }
+/* zoom fluide : Ctrl + molette, pincement du pavé tactile, ou pincement à deux doigts */
+function setZoom(wb, newH, anchorY) {
+  const H = S.cal.H || 64; newH = Math.max(28, Math.min(220, newH));
+  if (Math.abs(newH - H) < .1) return;
+  const t = (wb.scrollTop + anchorY) / H;
+  S.cal.H = newH;
+  const wk = $("#wk"); wk.style.setProperty("--H", newH + "px"); wk.classList.toggle("compact", newH < 46);
+  wb.scrollTop = t * newH - anchorY;
+}
+function bindZoom(wb) {
+  wb.addEventListener("wheel", e => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    const r = wb.getBoundingClientRect();
+    setZoom(wb, (S.cal.H || 64) * Math.exp(-e.deltaY * (e.deltaMode ? 0.03 : 0.0012)), e.clientY - r.top);
+  }, { passive: false });
+  let pinch = null;
+  wb.addEventListener("touchstart", e => { if (e.touches.length === 2) { const [a, b] = e.touches; pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), H: S.cal.H || 64, y: (a.clientY + b.clientY) / 2 - wb.getBoundingClientRect().top }; } }, { passive: true });
+  wb.addEventListener("touchmove", e => { if (pinch && e.touches.length === 2) { e.preventDefault(); const [a, b] = e.touches; setZoom(wb, pinch.H * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch.d, pinch.y); } }, { passive: false });
+  wb.addEventListener("touchend", () => { pinch = null; }, { passive: true });
+}
+/* le navigateur ne zoome pas toute la page quand on fait Ctrl + molette sur le calendrier */
+document.addEventListener("wheel", e => { if ((e.ctrlKey || e.metaKey) && e.target.closest?.("#wkb")) e.preventDefault(); }, { passive: false });
 function setMode(m) { S.cal.mode = m; drawMain(); }
+S.cal.H = (() => { try { return +localStorage.getItem("nh_calH") || 64; } catch { return 64; } })();
+addEventListener("pagehide", () => { try { localStorage.setItem("nh_calH", S.cal.H); } catch {} });
 function shift(n) { const c = S.cal; c.day = c.mode === "month" ? new Date(c.day.getFullYear(), c.day.getMonth() + n, 1) : addDays(c.day, n * (c.mode === "week" ? 7 : 1)); c.month = new Date(c.day); drawCal(); }
 function shiftMonth(n) { S.cal.month = new Date(S.cal.month.getFullYear(), S.cal.month.getMonth() + n, 1); drawMini(); }
 function pickDay(t, mode) { S.cal.day = new Date(t); S.cal.month = new Date(t); if (mode) S.cal.mode = mode; else if (innerWidth < 760 && S.cal.mode === "month") S.cal.mode = "day"; drawCal(); }
