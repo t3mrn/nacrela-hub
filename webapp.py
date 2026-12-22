@@ -405,6 +405,20 @@ async def google_callback(req: Request):
     return RedirectResponse("/#reglages")
 
 
+PRIVACY = """<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Confidentialité – Nacrela Studio</title>
+<style>body{font:16px/1.6 system-ui,sans-serif;max-width:680px;margin:40px auto;padding:0 20px;color:#222}h1{font-size:26px}</style>
+<h1>Règles de confidentialité – Nacrela Studio</h1>
+<p>Nacrela Studio (studio.nacrelastudio.com) est un outil interne et privé de l'équipe Nacrela Studio. Il n'est pas ouvert au public.</p>
+<p><b>Données Google utilisées.</b> Avec l'autorisation « drive.file », l'outil peut uniquement créer des fichiers dans Google Drive (les vidéos et photos que l'équipe importe) et accéder aux fichiers qu'il a lui-même créés. Il n'a pas accès au reste du Drive.</p>
+<p><b>Utilisation.</b> Ces fichiers servent seulement à préparer et programmer les publications de la marque sur ses propres comptes de réseaux sociaux. Aucune donnée n'est vendue, partagée avec des tiers à des fins publicitaires, ni utilisée pour entraîner des modèles.</p>
+<p><b>Conservation et suppression.</b> Les fichiers restent dans le Drive de l'équipe. L'accès peut être retiré à tout moment depuis https://myaccount.google.com/permissions.</p>
+<p><b>Contact.</b> kontakt@nacrelastudio.com</p></html>"""
+
+
+async def privacy(req: Request):
+    return Response(PRIVACY, media_type="text/html")
+
+
 async def health(req: Request):
     return PlainTextResponse("ok")
 
@@ -412,6 +426,7 @@ async def health(req: Request):
 routes = [
     Route("/", index),
     Route("/health", health),
+    Route("/privacy", privacy),
     Route("/login", login, methods=["POST"]),
     Route("/logout", logout),
     Route("/google/connect", google_connect),
