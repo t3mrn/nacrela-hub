@@ -89,10 +89,19 @@ async function livePoll() {
 setInterval(livePoll, 8000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") livePoll(); });
 function reload() { CACHE.clear(); S.view(); refreshCounts(); }
-async function rawApi(path, opt = {}) {
-  const o = { headers: { "X-NH": "1" }, ...opt };
-  if (o.json) { o.body = JSON.stringify(o.json); o.headers["Content-Type"] = "application/json"; delete o.json; }
-  const r = await fetch(path, o);
+/* si le serveur redémarre (mise à jour), on réessaie quelques secondes au lieu d'afficher une erreur */
+async function rawApi(path, opt = {}, tries = 0) {
+  const retry = () => new Promise(r => setTimeout(r, 1500)).then(() => rawApi(path, opt, tries + 1));
+  const get = !opt.method || opt.method === "GET";
+  let r;
+  const o = { ...opt, headers: { "X-NH": "1" } };
+  if (opt.json) { o.body = JSON.stringify(opt.json); o.headers["Content-Type"] = "application/json"; delete o.json; }
+  try { r = await fetch(path, o); }
+  catch (e) { if (get && tries < 8) return retry(); throw new Error("Connexion perdue, réessaie."); }
+  if ([502, 503, 504].includes(r.status) && get && tries < 8) return retry();
+  return rawApiParse(r);
+}
+async function rawApiParse(r) {
   if (r.status === 401) { location.reload(); throw new Error("non connecté"); }
   const d = await r.json().catch(() => ({}));
   if (!r.ok || d.error) throw new Error(d.error || ("Erreur " + r.status));

@@ -211,7 +211,10 @@ async def thumb(req: Request):
     hit = _thumb_cache.get(fid)
     if hit and hit[0] > time.time() - 3600:
         return Response(hit[1], media_type=hit[2], headers={"Cache-Control": "private, max-age=3600"})
-    meta = await run_in_threadpool(core.file_meta, fid)
+    try:
+        meta = await run_in_threadpool(core.file_meta, fid)
+    except Exception:
+        return Response(status_code=404)
     link = meta.get("thumbnailLink")
     if not link:
         return Response(status_code=404)

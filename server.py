@@ -245,4 +245,4 @@ def dispatcher(mcp_app, web_app):
 if __name__ == "__main__":
     import webapp
     uvicorn.run(dispatcher(with_auth(mcp.streamable_http_app()), webapp.app), host="127.0.0.1", port=8000,
-                proxy_headers=True, forwarded_allow_ips="127.0.0.1")
+                proxy_headers=True, forwarded_allow_ips="127.0.0.1", timeout_graceful_shutdown=2)
