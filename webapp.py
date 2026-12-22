@@ -24,6 +24,37 @@ COOKIE = "nh_sid"
 SESSION_DAYS = 3650  # reste connecté (jusqu à « Se déconnecter »)
 _fails: dict[str, list[float]] = defaultdict(list)
 _thumb_cache: dict[str, tuple[float, bytes, str]] = {}
+_global_fails: list[float] = []
+CODES_FILE = core.SECRETS / "web_codes.json"  # {"teo": "scrypt$salt$hash"} : codes courts choisis par chacun
+
+
+def _hash(code: str, salt: bytes | None = None) -> str:
+    import hashlib
+    import os
+    salt = salt or os.urandom(16)
+    h = hashlib.scrypt(code.encode(), salt=salt, n=2 ** 15, r=8, p=1, maxmem=64 * 1024 * 1024)
+    return f"scrypt${salt.hex()}${h.hex()}"
+
+
+def _codes() -> dict:
+    try:
+        return json.loads(CODES_FILE.read_text())
+    except Exception:
+        return {}
+
+
+def _check_code(code: str) -> str | None:
+    who = next((n for n, t in core.TOKENS.items() if code and hmac.compare_digest(t, code)), None)
+    if who:
+        return who
+    for n, stored in _codes().items():
+        try:
+            _, salt, _h = stored.split("$")
+            if hmac.compare_digest(_hash(code, bytes.fromhex(salt)), stored):
+                return n
+        except Exception:
+            continue
+    return None
 
 
 # ---------------- sessions ----------------
@@ -64,13 +95,16 @@ async def index(req: Request):
 async def login(req: Request):
     ip = req.headers.get("x-forwarded-for", req.client.host if req.client else "?").split(",")[0].strip()
     _fails[ip] = [t for t in _fails[ip] if t > time.time() - 600]
-    if len(_fails[ip]) >= 8:
+    _global_fails[:] = [t for t in _global_fails if t > time.time() - 3600]
+    if len(_fails[ip]) >= 5 or len(_global_fails) >= 30:
         return RedirectResponse("/?e=trop", status_code=303)
     form = await req.form()
     code = str(form.get("code", "")).strip()
-    who = next((n for n, t in core.TOKENS.items() if code and hmac.compare_digest(t, code)), None)
+    who = await run_in_threadpool(_check_code, code) if code else None
     if not who:
         _fails[ip].append(time.time())
+        _global_fails.append(time.time())
+        core.log("login_fail", {"ip": ip})
         return RedirectResponse("/?e=code", status_code=303)
     sid = pysecrets.token_urlsafe(32)
     import datetime as dt
@@ -105,7 +139,7 @@ async def me(req: Request):
         "who": core.WHO.get(), "shops": core.shops(), "timezone": core.TZ_DEFAULT,
         "google_client": bool(core.oauth_client()), "google_connected": core.OAUTH_TOKEN_FILE.exists(),
         "sa_email": core.SA_EMAIL, "redirect_uri": f"https://{core.STUDIO_DOMAIN}/google/callback",
-        "mcp_url": f"https://{core.DOMAIN}/mcp",
+        "mcp_url": f"https://{core.DOMAIN}/mcp", "has_code": core.WHO.get() in _codes(),
     })
 
 
@@ -299,6 +333,21 @@ async def shop_new_folder(req: Request):
 
 
 @guard
+async def set_my_code(req: Request):
+    b = await req.json()
+    code = str(b.get("code", "")).strip()
+    if len(code) < 6:
+        return JSONResponse({"error": "6 caractères minimum"}, status_code=400)
+    who = core.WHO.get()
+    codes = _codes()
+    codes[who] = await run_in_threadpool(_hash, code)
+    CODES_FILE.write_text(json.dumps(codes))
+    CODES_FILE.chmod(0o600)
+    core.log("code_changed", {})
+    return JSONResponse({"ok": True})
+
+
+@guard
 async def journal(req: Request):
     with core.db() as c:
         rows = c.execute("select ts,who,action,detail from journal order by ts desc limit 100").fetchall()
@@ -384,6 +433,7 @@ routes = [
     Route("/api/history", history),
     Route("/api/post-stats/{rid}", post_stats),
     Route("/api/journal", journal),
+    Route("/api/my-code", set_my_code, methods=["POST"]),
     Route("/api/google/client", google_client, methods=["POST"]),
     Mount("/static", StaticFiles(directory=WEB / "static"), name="static"),
 ]
