@@ -93,7 +93,7 @@ function toggleMenu(e, btn) {
   const m = $("#acctMenu");
   if (!m.hidden) { m.hidden = true; return; }
   m.innerHTML = S.me.shops.map(sh => `<button role="menuitem" class="mi ${sh.id === S.shop.id ? "cur" : ""}" onclick="setShop(${sh.id});$('#acctMenu').hidden=true">${shopBadge(sh)}<span>${esc(sh.name)}</span>${sh.id === S.shop.id ? ic("check") : ""}</button>`).join("") +
-    `<button role="menuitem" class="mi" onclick="$('#acctMenu').hidden=true;location.hash='#comptes';setTimeout(newShop,300)"><span class="mi-ic">${ic("plus")}</span><span>Créer une boutique</span></button>
+    `<button role="menuitem" class="mi" onclick="$('#acctMenu').hidden=true;location.hash='#comptes';setTimeout(newShop,300)"><span class="mi-ic">${ic("plus")}</span><span>Ajouter une boutique</span></button>
      <hr><div class="mi user"><span class="avatar">${esc(initials(S.whoName))}</span><span><b>${esc(S.whoName)}</b><small>Accès privé</small></span></div>
      <a role="menuitem" class="mi" href="#reglages" onclick="$('#acctMenu').hidden=true"><span class="mi-ic">${ic("edit")}</span><span>Mon code d'accès</span></a>
      <a role="menuitem" class="mi" href="/logout"><span class="mi-ic">${ic("ext")}</span><span>Se déconnecter</span></a>`;
@@ -363,7 +363,7 @@ function statsGrid(d) {
 /* ---------- Comptes ---------- */
 async function viewAccounts() {
   render(head("Comptes", "Les réseaux connectés pour chaque shop. Un shop = ses propres comptes + son propre dossier Drive.",
-    `<button class="btn" onclick="newShop()">${ic("plus")} Nouveau shop</button>`) + `<div id="ac"><div class="skel" style="height:300px"></div></div><div id="ns"></div>`);
+    `<button class="btn" onclick="newShop()">${ic("plus")} Ajouter une boutique</button>`) + `<div id="ac"><div class="skel" style="height:300px"></div></div><div id="ns"></div>`);
   try {
     const d = await api(`/api/shops/${S.shop.id}/accounts`);
     const soc = d.profile?.social_accounts || {};
@@ -391,8 +391,8 @@ async function connectNets(btn) {
   catch (e) { toast(e.message, true); } finally { btn.disabled = false; }
 }
 function newShop() {
-  $("#ns").innerHTML = `<div class="card" style="margin-top:16px"><div class="card-h"><span class="circle">${ic("plus")}</span><h3>Nouveau shop</h3></div><p class="muted tiny">Crée un espace séparé : ses propres réseaux et son propre dossier dans le Drive. ${S.me.google_connected ? "" : "<b>Il faut d'abord connecter Google dans Réglages.</b>"}</p>
-    <label for="nsn">Nom de la marque</label><input id="nsn" placeholder="Ex. Polark Paris"><div class="row" style="margin-top:12px"><button class="btn primary" id="nsGo">Créer</button></div></div>`;
+  $("#ns").innerHTML = `<div class="card" style="margin-top:16px"><div class="card-h"><span class="circle">${ic("plus")}</span><h3>Ajouter une boutique</h3></div><p class="muted tiny">Crée un espace séparé : ses propres réseaux et son propre dossier dans le Drive. ${S.me.google_connected ? "" : "<b>Il faut d'abord connecter Google dans Réglages.</b>"}</p>
+    <label for="nsn">Nom de la marque</label><input id="nsn" placeholder="Ex. Polark Paris"><div class="row" style="margin-top:12px"><button class="btn primary" id="nsGo">Ajouter</button></div></div>`;
   $("#nsGo").onclick = async () => { const b = $("#nsGo"); b.disabled = true;
     try { const d = await api("/api/shops", { method: "POST", json: { name: $("#nsn").value } }); S.me.shops = d.shops; setShop(d.shops[d.shops.length - 1].id); location.hash = "#comptes"; toast("Shop créé. Connecte ses réseaux."); }
     catch (e) { toast(e.message, true); b.disabled = false; } };
