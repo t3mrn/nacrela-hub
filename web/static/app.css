@@ -536,3 +536,4 @@ img.pdot.logo-youtube,img.pdot.logo-pinterest{box-shadow:0 0 0 1px var(--line),0
 .nt-scroll.more{-webkit-mask-image:none;mask-image:none}
 .nt-scroll{scroll-snap-type:y mandatory;scroll-padding:2px}
 .hero-n{justify-content:space-between}
+.logo-sb .sb{width:38px;height:38px;border-radius:12px;font-size:14px;box-shadow:0 6px 16px rgba(224,66,143,.25)}

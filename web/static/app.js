@@ -120,6 +120,7 @@ const shopBadge = sh => `<i class="sb" style="background:${SB_COL[(sh.id - 1) % 
 function fillShops() {
   const cur = $("#sbCur"); if (cur) cur.outerHTML = shopBadge(S.shop).replace('<i class="sb"', '<i class="sb" id="sbCur"');
   $("#shopName").textContent = S.shop.name;
+  const lb = $("#logoSb"); if (lb) lb.innerHTML = shopBadge(S.shop);
   document.querySelectorAll(".acct-mini").forEach(el => el.innerHTML = shopBadge(S.shop));
 }
 function toggleMenu(e, btn) {
