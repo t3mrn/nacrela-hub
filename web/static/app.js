@@ -537,7 +537,7 @@ async function drawNotifs() {
   S.notifs = buildNotifs(j, S.files);
   if (!$("#heroNotif")) return;
   const n = S.notifs, l = lockTime();
-  el.innerHTML = `<div class="lk"><span class="lk-d"><span id="lkDate">${l.d}</span>${n.length ? `<button onclick="openNotifs()">Tout voir</button>` : ""}</span><span class="lk-t" id="lkTime">${l.t}</span></div>
+  el.innerHTML = `${n.length ? `<div class="lk-top"><button onclick="openNotifs()">Tout voir</button></div>` : ""}
     <div class="nt-scroll ${n.length > 2 ? "more" : ""}" id="ntScroll">${n.length ? n.slice(0, 20).map(notifCard).join("")
       : `<div class="nt"><i class="nt-ic"><span>N</span></i><span class="nt-b"><span class="nt-t"><b>Tout est calme</b></span><span class="nt-x">Les ajouts, publications et plannings s'afficheront ici.</span></span></div>`}</div>
     ${n.length > 2 ? `<div class="nt-dots">${n.slice(0, 20).map((_, i) => `<i class="${i === 0 ? "on" : ""}"></i>`).join("")}</div>` : ""}`;

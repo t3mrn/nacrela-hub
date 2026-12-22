@@ -451,3 +451,5 @@ img.pdot.logo-youtube,img.pdot.logo-pinterest{box-shadow:0 0 0 1px var(--line),0
 .nt-dots i.on{width:16px;border-radius:99px;background:#fff}
 .nt-h{display:none}
 @media (max-width:759px){.lk-t{font-size:56px}}
+.lk-top{display:flex;justify-content:flex-end}
+.lk-top button{border:0;background:rgba(255,255,255,.55);color:var(--ink2);border-radius:99px;padding:3px 10px;font:600 11.5px var(--sans);cursor:pointer}
