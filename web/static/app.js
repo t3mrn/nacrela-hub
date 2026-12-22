@@ -409,7 +409,7 @@ function drawMain() {
   const c = S.cal, mode = c.mode, base = c.day, keep = $("#wkb")?.scrollTop ?? null;
   let title, body;
   if (mode === "month") {
-    title = `<b>${base.toLocaleDateString("fr-FR", { month: "long" })}</b> ${base.getFullYear()}`;
+    title = base.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
     const first = startOfWeek(new Date(base.getFullYear(), base.getMonth(), 1)), today = new Date();
     let cells = "";
     for (let i = 0; i < 42; i++) {
@@ -422,9 +422,7 @@ function drawMain() {
     const days = mode === "week" ? [...Array(7)].map((_, i) => addDays(startOfWeek(base), i)) : [new Date(base.getFullYear(), base.getMonth(), base.getDate())];
     const mName = d => d.toLocaleDateString("fr-FR", { month: "long" });
     const wn = (d => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const dn = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - dn); const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y0) / 864e5 + 1) / 7); })(days[0]);
-    title = mode === "week"
-      ? `<b>${days[0].getMonth() === days[6].getMonth() ? mName(days[0]) : mName(days[0]).slice(0, 4) + ". – " + mName(days[6]).slice(0, 4) + "."}</b> ${days[6].getFullYear()}<span>Semaine ${wn} · ${days[0].getDate()} – ${days[6].getDate()}</span>`
-      : `<b>${base.toLocaleDateString("fr-FR", { weekday: "long" })}</b> ${base.toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}<span>${base.getFullYear()}</span>`;
+    title = mode === "week" ? `${days[0].getDate()}${days[0].getMonth() !== days[6].getMonth() ? " " + days[0].toLocaleDateString("fr-FR", { month: "long" }) : ""} – ${days[6].toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}` : base.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
     const evs = visibleEvents().filter(e => days.some(d => sameDay(d, e.when)));
     const now = new Date(), today = new Date(), H = S.cal.H || 64;
     const pos = d => (d.getHours() + d.getMinutes() / 60).toFixed(3);

@@ -497,7 +497,7 @@ img.pdot.logo-youtube,img.pdot.logo-pinterest{box-shadow:0 0 0 1px var(--line),0
 .wk.compact .hrs span{transform:translateY(-6px)}
 .wk.compact .hrs span:first-child{transform:none}
 /* ---------- en-tête du calendrier, style Apple ---------- */
-.cal-title{font:400 26px/1.15 var(--sans);letter-spacing:-.025em;margin:16px 4px 12px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;text-transform:none}
+.cal-title{font:400 26px/1.2 var(--serif);letter-spacing:-.02em;margin:16px 4px 12px;text-transform:capitalize}
 .cal-title b{font-weight:700;text-transform:capitalize}
 .cal-title span{font-size:13px;font-weight:500;color:var(--muted);letter-spacing:0;margin-left:4px}
 .wk{border:1px solid var(--line);border-radius:22px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.03)}
@@ -517,4 +517,4 @@ img.pdot.logo-youtube,img.pdot.logo-pinterest{box-shadow:0 0 0 1px var(--line),0
 .cols{background-image:linear-gradient(to bottom,#f1ece9 1px,transparent 1px)}
 .col{border-left:1px solid #f1ece9}
 .hrs span{color:#a59a97;font-weight:500}
-@media (max-width:759px){.wk[style*="--n:7"] .dh{font-size:inherit;margin:4px 0;padding:8px 0 8px}.wk[style*="--n:7"] .dh span{font-size:9.5px;letter-spacing:.02em}.wk[style*="--n:7"] .dh b{width:28px;height:28px;font-size:15px}.cal-title{font-size:21px}}
+@media (max-width:759px){.cal-title{font-size:22px}.wk[style*="--n:7"] .dh{font-size:inherit;margin:4px 0;padding:8px 0 8px}.wk[style*="--n:7"] .dh span{font-size:9.5px;letter-spacing:.02em}.wk[style*="--n:7"] .dh b{width:28px;height:28px;font-size:15px}}
