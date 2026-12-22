@@ -597,7 +597,7 @@ async function viewPublished() {
     const hist = arr(d.upload_post);
     const byReq = {};
     hist.forEach(h => { const k = h.request_id || h.id; (byReq[k] ||= []).push(h); });
-    const local = d.local.filter(p => p.shop_id === S.shop.id && !p.scheduled_at);
+    const local = d.local.filter(p => p.shop_id === S.shop.id && (!p.scheduled_at || new Date(p.scheduled_at) <= new Date()));
     const rows = [];
     local.forEach(p => { rows.push({ p, h: byReq[p.request_id] || [] }); delete byReq[p.request_id]; });
     Object.entries(byReq).forEach(([k, hs]) => { if (!hs[0].user || hs[0].user === S.shop.up_user || hs[0].profile_username === S.shop.up_user) rows.push({ p: { ...hs[0], platforms: hs.map(h => h.platform).filter(Boolean), request_id: k }, h: hs }); });
