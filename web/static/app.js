@@ -392,7 +392,7 @@ function jobEvents(d) {
   }).filter(e => !isNaN(e.when)).sort((a, b) => a.when - b.when);
 }
 async function loadEvents() { try { S.events = jobEvents(await api("/api/scheduled")); } catch (e) { S.events = S.events || []; S.evErr = e.message; } return S.events; }
-const visibleEvents = () => (S.events || []).filter(e => !S.cal.filter.size || e.plats.some(p => S.cal.filter.has(p)));
+const visibleEvents = () => (S.events || []).filter(e => !S.cal.off?.size || e.plats.some(p => !S.cal.off.has(p)));
 
 async function viewPlanning() {
   render(head("Planning", "", `<button class="btn icon" onclick="reload()" aria-label="Actualiser">${ic("refresh")}</button><a class="btn primary" href="#bibliotheque">${ic("plus")}<span class="lbl">Programmer</span></a>`) +
@@ -415,12 +415,13 @@ function drawMini() {
     cells += `<button class="md ${out ? "out" : ""} ${sameDay(d, S.cal.day) ? "sel" : ""} ${sameDay(d, today) ? "today" : ""}" onclick="pickDay(${d.getTime()})">${d.getDate()}${evDays.has(d.toDateString()) ? "<i></i>" : ""}</button>`;
   }
   const used = [...new Set((S.events || []).flatMap(e => e.plats))];
+  S.cal.plats = used.length ? used : PLATS.map(p => p[0]).slice(0, 5);
   $("#calSide").innerHTML = `<div class="mini-h"><button class="btn icon sm" aria-label="Mois précédent" onclick="shiftMonth(-1)">${ic("left")}</button>
       <b>${m.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}</b>
       <button class="btn icon sm" aria-label="Mois suivant" onclick="shiftMonth(1)">${ic("right")}</button></div>
     <div class="mini">${DAYS.map(x => `<span>${x[0]}</span>`).join("")}${cells}</div>
     <div class="cal-sec rs">Réseaux</div>
-    <div class="cal-filters">${(used.length ? used : PLATS.map(p => p[0]).slice(0, 5)).map(p => `<label class="cf"><input type="checkbox" ${!S.cal.filter.size || S.cal.filter.has(p) ? "checked" : ""} onchange="toggleFilter('${p}')">${pdot(p)}<span>${esc(PLAT_NAME[p] || p)}</span><em>${(S.events || []).filter(e => e.plats.includes(p)).length}</em></label>`).join("")}</div>
+    <div class="cal-filters">${(used.length ? used : PLATS.map(p => p[0]).slice(0, 5)).map(p => `<label class="cf"><input type="checkbox" ${S.cal.off?.has(p) ? "" : "checked"} onchange="toggleFilter('${p}')">${pdot(p)}<span>${esc(PLAT_NAME[p] || p)}</span><em>${(S.events || []).filter(e => e.plats.includes(p)).length}</em></label>`).join("")}</div>
     <div class="cal-sec">À venir</div>
     <div class="upnext">${visibleEvents().filter(e => e.when >= new Date()).slice(0, 4).map(e => `<button class="un" onclick="openEvent('${esc(e.id)}')"><span class="un-d"><b>${e.when.getDate()}</b>${e.when.toLocaleDateString("fr-FR", { month: "short" }).replace(".", "")}</span><span class="un-t"><b>${esc(e.title)}</b><small>${hm(e.when)} · ${e.plats.map(p => PLAT_NAME[p] || p).join(", ")}</small></span></button>`).join("") || `<p class="tiny muted" style="margin:4px 2px">Rien de prévu.</p>`}</div>`;
 }
@@ -503,9 +504,7 @@ addEventListener("pagehide", () => { try { localStorage.setItem("nh_calH", S.cal
 function shift(n) { const c = S.cal; c.day = c.mode === "month" ? new Date(c.day.getFullYear(), c.day.getMonth() + n, 1) : addDays(c.day, n * (c.mode === "week" ? 7 : 1)); c.month = new Date(c.day); drawCal(); }
 function shiftMonth(n) { S.cal.month = new Date(S.cal.month.getFullYear(), S.cal.month.getMonth() + n, 1); drawMini(); }
 function pickDay(t, mode) { S.cal.day = new Date(t); S.cal.month = new Date(t); if (mode) S.cal.mode = mode; else if (innerWidth < 760 && S.cal.mode === "month") S.cal.mode = "day"; drawCal(); }
-function toggleFilter(p) { const f = S.cal.filter; const all = [...new Set((S.events || []).flatMap(e => e.plats))];
-  if (!f.size) all.filter(x => x !== p).forEach(x => f.add(x)); else if (f.has(p)) f.delete(p); else f.add(p);
-  if (f.size === all.length) f.clear(); drawCal(); }
+function toggleFilter(p) { const off = S.cal.off ||= new Set(); off.has(p) ? off.delete(p) : off.add(p); drawCal(); drawHeroWeek(); }
 function openEvent(id) {
   const e = (S.events || []).find(x => x.id === id); if (!e) return;
   const media = e.files[0] ? `<img class="pv" src="/api/thumb/${esc(e.files[0])}" alt="">` : "";
