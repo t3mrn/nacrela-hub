@@ -309,6 +309,9 @@ def with_auth(app):
             return
         hdr = dict(scope.get("headers") or []).get(b"authorization", b"").decode()
         tok = hdr[7:].strip() if hdr.lower().startswith("bearer ") else ""
+        if not tok:  # fallback: jeton dans l'URL (?token=...), pour les clients sans en-tete
+            from urllib.parse import parse_qs
+            tok = (parse_qs(scope.get("query_string", b"").decode()).get("token") or [""])[0]
         who = next((n for n, t in TOKENS.items() if tok and hmac.compare_digest(t, tok)), None)
         if not who:
             await _send_text(send, 401, b'{"error":"unauthorized"}', b"application/json")
