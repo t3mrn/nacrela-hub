@@ -203,17 +203,19 @@ def do_publish(shop_row: dict, file_ids: list[str], platforms: list[str], captio
                move_to_folder_id: str = "") -> dict:
     if not file_ids or not platforms:
         return {"error": "file_ids et platforms sont obligatoires"}
-    names = [file_meta(f)["name"] for f in file_ids]
+    metas = [file_meta(f) for f in file_ids]
+    names = [m["name"] for m in metas]
+    if "youtube" in platforms:
+        # YouTube range automatiquement en Short une vidéo verticale (ou carrée) de 3 min max : on vérifie avant d'envoyer
+        vm = metas[0].get("videoMediaMetadata") or {}
+        w, h, ms = int(vm.get("width") or 0), int(vm.get("height") or 0), int(vm.get("durationMillis") or 0)
+        if (w and h and w > h) or ms > 180000:
+            return {"error": "Pour YouTube, la vidéo doit être verticale (ou carrée) et durer 3 min max, sinon elle partirait en vidéo classique et pas en Short."}
     paths = [download(f) for f in file_ids]
     kw = {"async_upload": True}
     titles = dict(titles or {})
-    if "youtube" in platforms:  # YouTube : toujours en Short (vidéo verticale + #Shorts dans le titre)
-        yt = (titles.get("youtube") or caption or names[0].rsplit(".", 1)[0]).strip()
-        if "#shorts" not in yt.lower():
-            yt = (yt[:91].rstrip() + " #Shorts").strip()
-        titles["youtube"] = yt[:100]
-        if youtube_description and "#shorts" not in youtube_description.lower():
-            youtube_description += "\n#Shorts"
+    if "youtube" in platforms and not titles.get("youtube"):
+        titles["youtube"] = (caption or names[0].rsplit(".", 1)[0]).strip()[:100]
     for k, v in (titles or {}).items():
         if v:
             kw[f"{k}_title"] = v
