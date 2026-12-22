@@ -21,7 +21,7 @@ import core
 
 WEB = Path(__file__).parent / "web"
 COOKIE = "nh_sid"
-SESSION_DAYS = 30
+SESSION_DAYS = 3650  # reste connecté (jusqu à « Se déconnecter »)
 _fails: dict[str, list[float]] = defaultdict(list)
 _thumb_cache: dict[str, tuple[float, bytes, str]] = {}
 
