@@ -521,3 +521,4 @@ img.pdot.logo-youtube,img.pdot.logo-pinterest{box-shadow:0 0 0 1px var(--line),0
 .g-ic{width:20px;height:20px;display:block}.g-ic.sm{width:18px;height:18px;display:inline-block}
 .shop-big .sb{width:40px;height:40px;border-radius:12px;font-size:14px;box-shadow:0 4px 12px rgba(0,0,0,.12)}
 .wk-b{padding:10px 0}
+.ev{top:min(calc(var(--t) * var(--H)), calc(24 * var(--H) - clamp(30px,calc(var(--H) * .92),130px)))}
