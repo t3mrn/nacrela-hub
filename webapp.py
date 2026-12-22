@@ -1,0 +1,390 @@
+"""Nacrela Studio: private web app (served on studio.<domain>)."""
+import hmac
+import json
+import secrets as pysecrets
+import shutil
+import tempfile
+import time
+import urllib.parse
+from collections import defaultdict
+from pathlib import Path
+
+import httpx
+from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
+from starlette.requests import Request
+from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
+
+import core
+
+WEB = Path(__file__).parent / "web"
+COOKIE = "nh_sid"
+SESSION_DAYS = 30
+_fails: dict[str, list[float]] = defaultdict(list)
+_thumb_cache: dict[str, tuple[float, bytes, str]] = {}
+
+
+# ---------------- sessions ----------------
+def _session_who(req: Request) -> str | None:
+    sid = req.cookies.get(COOKIE)
+    if not sid:
+        return None
+    with core.db() as c:
+        r = c.execute("select who, expires from sessions where sid=?", (sid,)).fetchone()
+    if not r or r["expires"] < core.now():
+        return None
+    return r["who"]
+
+
+def guard(fn):
+    async def wrapped(req: Request):
+        who = _session_who(req)
+        if not who:
+            return JSONResponse({"error": "non connecté"}, status_code=401)
+        if req.method != "GET" and req.headers.get("x-nh") != "1":
+            return JSONResponse({"error": "requête refusée"}, status_code=403)
+        core.WHO.set(who)
+        if not core.CONFIGURED:
+            return JSONResponse({"error": "serveur pas encore configuré"}, status_code=503)
+        try:
+            return await fn(req)
+        except Exception as e:  # show the reason in the UI instead of a blank 500
+            core.log("web_error", {"path": req.url.path, "error": str(e)})
+            return JSONResponse({"error": str(e)[:500]}, status_code=500)
+    return wrapped
+
+
+async def index(req: Request):
+    page = "index.html" if _session_who(req) else "login.html"
+    return FileResponse(WEB / page, headers={"Cache-Control": "no-store"})
+
+
+async def login(req: Request):
+    ip = req.headers.get("x-forwarded-for", req.client.host if req.client else "?").split(",")[0].strip()
+    _fails[ip] = [t for t in _fails[ip] if t > time.time() - 600]
+    if len(_fails[ip]) >= 8:
+        return RedirectResponse("/?e=trop", status_code=303)
+    form = await req.form()
+    code = str(form.get("code", "")).strip()
+    who = next((n for n, t in core.TOKENS.items() if code and hmac.compare_digest(t, code)), None)
+    if not who:
+        _fails[ip].append(time.time())
+        return RedirectResponse("/?e=code", status_code=303)
+    sid = pysecrets.token_urlsafe(32)
+    import datetime as dt
+    exp = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=SESSION_DAYS)).isoformat(timespec="seconds")
+    with core.db() as c:
+        c.execute("insert into sessions values(?,?,?)", (sid, who, exp))
+    core.WHO.set(who)
+    core.log("login", {"ip": ip})
+    r = RedirectResponse("/", status_code=303)
+    r.set_cookie(COOKIE, sid, max_age=SESSION_DAYS * 86400, httponly=True, secure=True, samesite="lax")
+    return r
+
+
+async def logout(req: Request):
+    sid = req.cookies.get(COOKIE)
+    if sid:
+        with core.db() as c:
+            c.execute("delete from sessions where sid=?", (sid,))
+    r = RedirectResponse("/", status_code=303)
+    r.delete_cookie(COOKIE)
+    return r
+
+
+# ---------------- API ----------------
+def _sid(req) -> int:
+    return int(req.path_params["sid"])
+
+
+@guard
+async def me(req: Request):
+    return JSONResponse({
+        "who": core.WHO.get(), "shops": core.shops(), "timezone": core.TZ_DEFAULT,
+        "google_client": bool(core.oauth_client()), "google_connected": core.OAUTH_TOKEN_FILE.exists(),
+        "sa_email": core.SA_EMAIL, "redirect_uri": f"https://{core.STUDIO_DOMAIN}/google/callback",
+        "mcp_url": f"https://{core.DOMAIN}/mcp",
+    })
+
+
+@guard
+async def files(req: Request):
+    shop = core.shop(_sid(req))
+    folder = req.query_params.get("folder") or shop["folder_id"]
+    q = req.query_params.get("q", "")
+    items = await run_in_threadpool(core.list_folder, folder, q)
+    path = []
+    if folder != shop["folder_id"]:  # breadcrumb back to the shop root (max 6 levels)
+        cur = folder
+        for _ in range(6):
+            m = await run_in_threadpool(lambda i=cur: core.drive.files().get(fileId=i, fields="id,name,parents",
+                                                                            supportsAllDrives=True).execute())
+            path.insert(0, {"id": m["id"], "name": m["name"]})
+            if not m.get("parents") or m["parents"][0] == shop["folder_id"]:
+                break
+            cur = m["parents"][0]
+    return JSONResponse({"folder": folder, "root": shop["folder_id"], "path": path, "files": items})
+
+
+@guard
+async def media(req: Request):
+    fid = req.path_params["fid"]
+    meta = await run_in_threadpool(core.file_meta, fid)
+    headers = {"Authorization": "Bearer " + await run_in_threadpool(core.sa_token)}
+    if req.headers.get("range"):
+        headers["Range"] = req.headers["range"]
+    client = httpx.AsyncClient(timeout=None)
+    upstream = await client.send(client.build_request(
+        "GET", f"https://www.googleapis.com/drive/v3/files/{fid}?alt=media&supportsAllDrives=true", headers=headers), stream=True)
+    out = {k: v for k, v in upstream.headers.items() if k.lower() in ("content-length", "content-range", "accept-ranges")}
+    out["Content-Type"] = meta.get("mimeType") or "application/octet-stream"
+    out.setdefault("Accept-Ranges", "bytes")
+    out["Cache-Control"] = "private, max-age=3600"
+
+    async def body():
+        try:
+            async for chunk in upstream.aiter_bytes(256 * 1024):
+                yield chunk
+        finally:
+            await upstream.aclose()
+            await client.aclose()
+    return StreamingResponse(body(), status_code=upstream.status_code, headers=out)
+
+
+@guard
+async def thumb(req: Request):
+    fid = req.path_params["fid"]
+    hit = _thumb_cache.get(fid)
+    if hit and hit[0] > time.time() - 3600:
+        return Response(hit[1], media_type=hit[2], headers={"Cache-Control": "private, max-age=3600"})
+    meta = await run_in_threadpool(core.file_meta, fid)
+    link = meta.get("thumbnailLink")
+    if not link:
+        return Response(status_code=404)
+    link = link.split("=s")[0] + "=s640"
+    async with httpx.AsyncClient(timeout=20, follow_redirects=True) as cl:
+        r = await cl.get(link, headers={"Authorization": "Bearer " + await run_in_threadpool(core.sa_token)})
+    if r.status_code != 200:
+        return Response(status_code=404)
+    ct = r.headers.get("content-type", "image/jpeg")
+    _thumb_cache[fid] = (time.time(), r.content, ct)
+    return Response(r.content, media_type=ct, headers={"Cache-Control": "private, max-age=3600"})
+
+
+@guard
+async def upload(req: Request):
+    shop = core.shop(_sid(req))
+    form = await req.form(max_files=50, max_fields=20, max_part_size=1024 * 1024)
+    folder = str(form.get("folder") or shop["folder_id"])
+    done = []
+    for up in form.getlist("files"):
+        tmpd = Path(tempfile.mkdtemp(dir=core.DATA))
+        p = tmpd / "upload.bin"
+        with p.open("wb") as fh:
+            await run_in_threadpool(shutil.copyfileobj, up.file, fh, 8 * 1024 * 1024)
+        try:
+            res = await run_in_threadpool(core.upload_to_drive, p, up.filename or "creative", folder, up.content_type)
+            done.append(res)
+        finally:
+            shutil.rmtree(tmpd, ignore_errors=True)
+    core.log("upload", {"shop": shop["name"], "files": [d["name"] for d in done]})
+    return JSONResponse({"uploaded": done})
+
+
+@guard
+async def rename_file(req: Request):
+    body = await req.json()
+    return JSONResponse(await run_in_threadpool(core.rename, req.path_params["fid"], body["name"]))
+
+
+@guard
+async def publish(req: Request):
+    b = await req.json()
+    shop = core.shop(int(b["shop_id"]))
+    res = await run_in_threadpool(
+        core.do_publish, shop, b["file_ids"], b["platforms"], b.get("caption", ""), b.get("scheduled_at", ""),
+        b.get("timezone", ""), b.get("titles") or {}, b.get("youtube_description", ""), b.get("tiktok_privacy", ""),
+        b.get("first_comment", ""), b.get("move_to_folder_id", ""))
+    return JSONResponse(res)
+
+
+def _local_posts(limit=200):
+    with core.db() as c:
+        return [dict(r) for r in c.execute("select * from posts order by id desc limit ?", (limit,))]
+
+
+@guard
+async def scheduled(req: Request):
+    res = await run_in_threadpool(core.up.list_scheduled)
+    return JSONResponse({"upload_post": res, "local": _local_posts()})
+
+
+@guard
+async def cancel_scheduled(req: Request):
+    jid = req.path_params["jid"]
+    r = await run_in_threadpool(core.up.cancel_scheduled, jid)
+    core.log("scheduled_cancel", {"job_id": jid})
+    return JSONResponse(r)
+
+
+@guard
+async def history(req: Request):
+    page = int(req.query_params.get("page", 1))
+    res = await run_in_threadpool(core.up.get_history, page, 50)
+    return JSONResponse({"upload_post": res, "local": _local_posts()})
+
+
+@guard
+async def post_stats(req: Request):
+    rid = req.path_params["rid"]
+    return JSONResponse(await run_in_threadpool(core.up.get_post_analytics, rid, None))
+
+
+@guard
+async def accounts(req: Request):
+    shop = core.shop(_sid(req))
+    res = await run_in_threadpool(core.up.list_users)
+    prof = next((p for p in res.get("profiles", []) if p.get("username") == shop["up_user"]), None)
+    return JSONResponse({"shop": shop, "profile": prof, "plan": res.get("plan"), "limit": res.get("limit")})
+
+
+@guard
+async def stats(req: Request):
+    shop = core.shop(_sid(req))
+    plats = [p for p in req.query_params.get("platforms", "").split(",") if p]
+    out = {}
+    for p in plats:
+        try:
+            out[p] = await run_in_threadpool(core.up.get_analytics, shop["up_user"], [p], None)
+        except Exception as e:
+            out[p] = {"error": str(e)[:300]}
+    return JSONResponse(out)
+
+
+@guard
+async def connect_url(req: Request):
+    shop = core.shop(_sid(req))
+    r = await run_in_threadpool(lambda: core.up.generate_jwt(
+        shop["up_user"], redirect_url=f"https://{core.STUDIO_DOMAIN}/#comptes", language="fr",
+        redirect_button_text="Retour au studio", connect_title=shop["name"],
+        platforms=["instagram", "facebook", "tiktok", "youtube", "x", "threads", "pinterest"]))
+    url = r.get("access_url") or r.get("url") or r.get("connect_url")
+    return JSONResponse({"url": url, "raw": None if url else r})
+
+
+@guard
+async def create_shop(req: Request):
+    b = await req.json()
+    name = (b.get("name") or "").strip()
+    if not name:
+        return JSONResponse({"error": "nom obligatoire"}, status_code=400)
+    username = core.slug(name)
+    await run_in_threadpool(core.up.create_user, username)
+    folder = await run_in_threadpool(core.create_app_folder, f"{name} – Créas")
+    with core.db() as c:
+        c.execute("insert into shops(name, up_user, folder_id, created) values(?,?,?,?)", (name, username, folder, core.now()))
+    core.log("create_shop", {"name": name, "up_user": username})
+    return JSONResponse({"ok": True, "shops": core.shops()})
+
+
+@guard
+async def shop_new_folder(req: Request):
+    shop = core.shop(_sid(req))
+    folder = await run_in_threadpool(core.create_app_folder, f"{shop['name']} – Créas")
+    core.update_shop(shop["id"], folder_id=folder)
+    core.log("shop_folder", {"shop": shop["name"], "folder": folder})
+    return JSONResponse({"ok": True, "folder_id": folder})
+
+
+@guard
+async def journal(req: Request):
+    with core.db() as c:
+        rows = c.execute("select ts,who,action,detail from journal order by ts desc limit 100").fetchall()
+    return JSONResponse([dict(r) for r in rows])
+
+
+@guard
+async def google_client(req: Request):
+    b = await req.json()
+    cid, cs = (b.get("client_id") or "").strip(), (b.get("client_secret") or "").strip()
+    if not cid.endswith(".apps.googleusercontent.com") or not cs:
+        return JSONResponse({"error": "ID client ou secret invalide"}, status_code=400)
+    core.OAUTH_CLIENT_FILE.write_text(json.dumps({"client_id": cid, "client_secret": cs}))
+    core.OAUTH_CLIENT_FILE.chmod(0o600)
+    core.log("google_client_set", {})
+    return JSONResponse({"ok": True})
+
+
+async def google_connect(req: Request):
+    if not _session_who(req):
+        return RedirectResponse("/")
+    cl = core.oauth_client()
+    if not cl:
+        return PlainTextResponse("Ajoute d'abord l'ID client Google dans Réglages.", status_code=400)
+    state = pysecrets.token_urlsafe(16)
+    q = urllib.parse.urlencode({
+        "client_id": cl["client_id"], "redirect_uri": f"https://{core.STUDIO_DOMAIN}/google/callback",
+        "response_type": "code", "scope": " ".join(core.DRIVE_SCOPE_USER), "access_type": "offline",
+        "prompt": "consent", "state": state, "include_granted_scopes": "true"})
+    r = RedirectResponse("https://accounts.google.com/o/oauth2/v2/auth?" + q)
+    r.set_cookie("nh_state", state, max_age=600, httponly=True, secure=True, samesite="lax")
+    return r
+
+
+async def google_callback(req: Request):
+    who = _session_who(req)
+    if not who:
+        return RedirectResponse("/")
+    if not req.query_params.get("state") or req.query_params.get("state") != req.cookies.get("nh_state"):
+        return PlainTextResponse("État invalide, recommence depuis Réglages.", status_code=400)
+    if req.query_params.get("error"):
+        return RedirectResponse("/#reglages")
+    cl = core.oauth_client()
+    async with httpx.AsyncClient(timeout=20) as h:
+        r = await h.post("https://oauth2.googleapis.com/token", data={
+            "code": req.query_params["code"], "client_id": cl["client_id"], "client_secret": cl["client_secret"],
+            "redirect_uri": f"https://{core.STUDIO_DOMAIN}/google/callback", "grant_type": "authorization_code"})
+    tok = r.json()
+    if "refresh_token" not in tok:
+        return PlainTextResponse("Google n'a pas renvoyé d'accès durable. Réessaie depuis Réglages.", status_code=400)
+    core.OAUTH_TOKEN_FILE.write_text(json.dumps({"refresh_token": tok["refresh_token"]}))
+    core.OAUTH_TOKEN_FILE.chmod(0o600)
+    core.WHO.set(who)
+    core.log("google_connected", {})
+    return RedirectResponse("/#reglages")
+
+
+async def health(req: Request):
+    return PlainTextResponse("ok")
+
+
+routes = [
+    Route("/", index),
+    Route("/health", health),
+    Route("/login", login, methods=["POST"]),
+    Route("/logout", logout),
+    Route("/google/connect", google_connect),
+    Route("/google/callback", google_callback),
+    Route("/api/me", me),
+    Route("/api/shops", create_shop, methods=["POST"]),
+    Route("/api/shops/{sid:int}/files", files),
+    Route("/api/shops/{sid:int}/upload", upload, methods=["POST"]),
+    Route("/api/shops/{sid:int}/accounts", accounts),
+    Route("/api/shops/{sid:int}/stats", stats),
+    Route("/api/shops/{sid:int}/connect", connect_url, methods=["POST"]),
+    Route("/api/shops/{sid:int}/new-folder", shop_new_folder, methods=["POST"]),
+    Route("/api/media/{fid}", media),
+    Route("/api/thumb/{fid}", thumb),
+    Route("/api/files/{fid}/rename", rename_file, methods=["POST"]),
+    Route("/api/publish", publish, methods=["POST"]),
+    Route("/api/scheduled", scheduled),
+    Route("/api/scheduled/{jid}", cancel_scheduled, methods=["DELETE"]),
+    Route("/api/history", history),
+    Route("/api/post-stats/{rid}", post_stats),
+    Route("/api/journal", journal),
+    Route("/api/google/client", google_client, methods=["POST"]),
+    Mount("/static", StaticFiles(directory=WEB / "static"), name="static"),
+]
+app = Starlette(routes=routes)

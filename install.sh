@@ -19,12 +19,13 @@ fi
 echo "==> Utilisateur et dossiers"
 id nacrela >/dev/null 2>&1 || useradd --system --home "$HOME_DIR" --shell /usr/sbin/nologin nacrela
 mkdir -p "$HOME_DIR"/{secrets,data}
-curl -fsSL "$SRC/server.py" -o "$HOME_DIR/server.py"
+mkdir -p "$HOME_DIR/web/static"
+for f in server.py core.py webapp.py web/index.html web/login.html web/static/app.css web/static/app.js; do curl -fsSL "$SRC/$f" -o "$HOME_DIR/$f"; done
 
 echo "==> Python"
 python3 -m venv "$HOME_DIR/.venv"
 "$HOME_DIR/.venv/bin/pip" install -q --upgrade pip
-"$HOME_DIR/.venv/bin/pip" install -q "mcp<2" upload-post google-api-python-client google-auth uvicorn python-multipart
+"$HOME_DIR/.venv/bin/pip" install -q "mcp<2" upload-post google-api-python-client google-auth uvicorn python-multipart httpx
 
 echo "==> Jetons d'accès"
 if [ ! -f "$HOME_DIR/secrets/tokens.json" ]; then

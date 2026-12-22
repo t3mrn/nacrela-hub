@@ -1,60 +1,25 @@
-"""Nacrela Hub: MCP server that lets Claude read the shared Google Drive and
-publish / schedule creatives on the brand's social accounts via Upload-Post."""
-import contextvars
-import datetime as dt
+"""Nacrela Hub: MCP server (Claude connector) + private studio web app, on one process.
+Host mcp.<domain> -> MCP + /setup ; host studio.<domain> -> web app (webapp.py)."""
 import hmac
-import io
 import json
 import os
-import sqlite3
-import tempfile
-from pathlib import Path
 
 import uvicorn
-from google.oauth2 import service_account
-from googleapiclient.discovery import build
-from googleapiclient.http import MediaIoBaseDownload
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
-from upload_post import UploadPostClient
 
-BASE = Path(os.environ.get("HUB_HOME", "/opt/nacrela-hub"))
-SECRETS = BASE / "secrets"
-DOMAIN = os.environ["HUB_DOMAIN"]
-TZ_DEFAULT = os.environ.get("HUB_TIMEZONE", "Europe/Berlin")
-DB = BASE / "data" / "journal.sqlite"
-WHO = contextvars.ContextVar("who", default="?")
-TOKENS = json.loads((SECRETS / "tokens.json").read_text())  # {"teo": "...", "pote": "..."}
-CFG_FILE = SECRETS / "config.json"
-CONFIGURED = CFG_FILE.exists() and (SECRETS / "google.json").exists()
-if CONFIGURED:
-    CFG = json.loads(CFG_FILE.read_text())
-    UP_USER = CFG["upload_post_user"]
-    DRIVE_ROOT = CFG.get("drive_root_folder_id", "")
-    up = UploadPostClient(api_key=CFG["upload_post_api_key"])
-    _creds = service_account.Credentials.from_service_account_file(
-        str(SECRETS / "google.json"), scopes=["https://www.googleapis.com/auth/drive"])
-    drive = build("drive", "v3", credentials=_creds, cache_discovery=False)
-
-DB.parent.mkdir(parents=True, exist_ok=True)
-with sqlite3.connect(DB) as c:
-    c.execute("create table if not exists journal(ts text, who text, action text, detail text)")
-
-
-def log(action: str, detail) -> None:
-    with sqlite3.connect(DB) as c:
-        c.execute("insert into journal values(?,?,?,?)",
-                  (dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), WHO.get(), action,
-                   json.dumps(detail, ensure_ascii=False)[:4000]))
-
+import core
+from core import CONFIGURED, DOMAIN, SECRETS, TOKENS, WHO, CFG_FILE, log
 
 mcp = FastMCP(
     "Nacrela Hub",
     instructions=(
         "Outils de la marque Nacrela Studio. Drive partagé des créas + publication sur les réseaux "
         "(Instagram, Facebook, TikTok, YouTube, X) via Upload-Post. Snapchat n'est pas géré ici. "
+        "Plusieurs shops possibles : shops() les liste, shop_id=0 = le premier (Nacrela Studio). "
         "Avant de publier ou planifier, toujours récapituler (fichier, réseaux, texte, heure) et "
-        "attendre un oui explicite de l'utilisateur. Heures en Europe/Berlin par défaut."),
+        "attendre un oui explicite de l'utilisateur. Heures en Europe/Berlin par défaut. "
+        "Interface web privée : https://" + core.STUDIO_DOMAIN),
     stateless_http=True,
     json_response=True,
     transport_security=TransportSecuritySettings(
@@ -62,34 +27,31 @@ mcp = FastMCP(
         allowed_origins=[f"https://{DOMAIN}"]),
 )
 
-FIELDS = "id,name,mimeType,size,modifiedTime,parents,webViewLink,thumbnailLink"
+
+def _shop(shop_id: int = 0) -> dict:
+    return core.shop(shop_id or None)
 
 
-def _q(**kw):
-    return dict(supportsAllDrives=True, **kw)
-
-
-# ---------------- Google Drive ----------------
 @mcp.tool()
-def drive_list(folder_id: str = "", query: str = "") -> dict:
-    """Liste les fichiers et sous-dossiers d'un dossier du Drive partagé (racine si folder_id vide).
+def shops() -> list[dict]:
+    """Liste les shops (marques) gérés : nom, profil Upload-Post, dossier Drive."""
+    return core.shops()
+
+
+@mcp.tool()
+def drive_list(folder_id: str = "", query: str = "", shop_id: int = 0) -> dict:
+    """Liste les fichiers et sous-dossiers d'un dossier Drive (dossier du shop si folder_id vide).
     query = texte à chercher dans le nom (optionnel)."""
-    fid = folder_id or DRIVE_ROOT
-    q = ["trashed=false"]
-    if fid:
-        q.append(f"'{fid}' in parents")
-    if query:
-        q.append("name contains '" + query.replace("'", "\\'") + "'")
-    res = drive.files().list(q=" and ".join(q), fields=f"files({FIELDS})", pageSize=200, orderBy="folder,name",
-                             **_q(includeItemsFromAllDrives=True)).execute()
-    return {"folder_id": fid, "files": res.get("files", [])}
+    fid = folder_id or _shop(shop_id)["folder_id"]
+    return {"folder_id": fid, "files": core.list_folder(fid, query)}
 
 
 @mcp.tool()
-def drive_create_folder(name: str, parent_id: str = "") -> dict:
-    """Crée un dossier dans le Drive (dans parent_id, ou à la racine partagée)."""
-    f = drive.files().create(body={"name": name, "mimeType": "application/vnd.google-apps.folder",
-                                   "parents": [parent_id or DRIVE_ROOT]}, fields="id,name", **_q()).execute()
+def drive_create_folder(name: str, parent_id: str = "", shop_id: int = 0) -> dict:
+    """Crée un dossier dans le Drive (dans parent_id, ou dans le dossier du shop)."""
+    f = core.drive.files().create(body={"name": name, "mimeType": core.FOLDER_MIME,
+                                        "parents": [parent_id or _shop(shop_id)["folder_id"]]},
+                                  fields="id,name", supportsAllDrives=True).execute()
     log("drive_create_folder", f)
     return f
 
@@ -97,107 +59,55 @@ def drive_create_folder(name: str, parent_id: str = "") -> dict:
 @mcp.tool()
 def drive_move(file_id: str, to_folder_id: str) -> dict:
     """Déplace un fichier vers un autre dossier (pour trier les créas)."""
-    cur = drive.files().get(fileId=file_id, fields="parents,name", **_q()).execute()
-    f = drive.files().update(fileId=file_id, addParents=to_folder_id,
-                             removeParents=",".join(cur.get("parents", [])), fields="id,name,parents", **_q()).execute()
-    log("drive_move", f)
-    return f
+    return core.move(file_id, to_folder_id)
 
 
 @mcp.tool()
 def drive_rename(file_id: str, new_name: str) -> dict:
     """Renomme un fichier ou dossier du Drive."""
-    f = drive.files().update(fileId=file_id, body={"name": new_name}, fields="id,name", **_q()).execute()
-    log("drive_rename", f)
-    return f
+    return core.rename(file_id, new_name)
 
 
-def _download(file_id: str) -> Path:
-    meta = drive.files().get(fileId=file_id, fields="name,mimeType,size", **_q()).execute()
-    d = Path(tempfile.mkdtemp(dir=BASE / "data"))
-    p = d / meta["name"].replace("/", "_")
-    with io.FileIO(p, "wb") as fh:
-        dl = MediaIoBaseDownload(fh, drive.files().get_media(fileId=file_id, **_q()), chunksize=32 * 1024 * 1024)
-        done = False
-        while not done:
-            _, done = dl.next_chunk()
-    return p
-
-
-# ---------------- Réseaux (Upload-Post) ----------------
 @mcp.tool()
 def social_accounts() -> dict:
-    """Montre les comptes sociaux connectés au profil Upload-Post de la marque."""
-    return up.list_users()
+    """Montre les profils Upload-Post et leurs comptes sociaux connectés."""
+    return core.up.list_users()
 
 
 @mcp.tool()
 def publish(file_ids: list[str], platforms: list[str], caption: str = "",
             scheduled_at: str = "", timezone: str = "",
             titles: dict[str, str] | None = None, youtube_description: str = "",
-            tiktok_privacy: str = "", first_comment: str = "", move_to_folder_id: str = "") -> dict:
-    """Publie (ou planifie) une créa du Drive sur les réseaux.
+            tiktok_privacy: str = "", first_comment: str = "", move_to_folder_id: str = "",
+            shop_id: int = 0) -> dict:
+    """Publie (ou planifie) une créa du Drive sur les réseaux du shop.
     file_ids: 1 vidéo, ou 1 à 10 photos (carrousel).
     platforms: parmi instagram, facebook, tiktok, youtube, x, threads, pinterest.
     caption: texte par défaut. titles: texte par réseau, ex {"tiktok":"...","youtube":"..."} (YouTube exige un titre).
     scheduled_at: date/heure ISO sans fuseau ex 2026-12-24T17:00 (vide = maintenant). timezone: défaut Europe/Berlin.
     tiktok_privacy: PUBLIC_TO_EVERYONE, SELF_ONLY... (vide = réglage du compte).
-    move_to_folder_id: dossier Drive où ranger le fichier une fois envoyé (ex. dossier 'Publié').
+    move_to_folder_id: dossier Drive où ranger le fichier une fois envoyé.
     À appeler seulement après un oui explicite de l'utilisateur sur le récap."""
-    if not file_ids or not platforms:
-        return {"error": "file_ids et platforms sont obligatoires"}
-    paths = [_download(f) for f in file_ids]
-    kw = {"async_upload": True}
-    for k, v in (titles or {}).items():
-        kw[f"{k}_title"] = v
-    if youtube_description:
-        kw["youtube_description"] = youtube_description
-    if tiktok_privacy:
-        kw["privacy_level"] = tiktok_privacy
-    if first_comment:
-        kw["first_comment"] = first_comment
-    if scheduled_at:
-        kw["scheduled_date"] = scheduled_at
-        kw["timezone"] = timezone or TZ_DEFAULT
-    is_video = paths[0].suffix.lower() in {".mp4", ".mov", ".m4v", ".webm"}
-    try:
-        if is_video:
-            if len(paths) != 1:
-                return {"error": "une seule vidéo par publication"}
-            res = up.upload_video(str(paths[0]), title=caption or None, user=UP_USER, platforms=platforms, **kw)
-        else:
-            res = up.upload_photos([str(p) for p in paths], title=caption or None, user=UP_USER,
-                                   platforms=platforms, **kw)
-    finally:
-        for p in paths:
-            p.unlink(missing_ok=True)
-            try:
-                p.parent.rmdir()
-            except OSError:
-                pass
-    log("publish", {"files": file_ids, "platforms": platforms, "scheduled_at": scheduled_at, "result": res})
-    if move_to_folder_id:
-        for f in file_ids:
-            drive_move(f, move_to_folder_id)
-    return res
+    return core.do_publish(_shop(shop_id), file_ids, platforms, caption, scheduled_at, timezone, titles,
+                           youtube_description, tiktok_privacy, first_comment, move_to_folder_id)
 
 
 @mcp.tool()
 def post_status(request_id: str = "", job_id: str = "") -> dict:
     """Statut d'une publication (request_id) ou d'une publication planifiée (job_id)."""
-    return up.get_job_status(job_id) if job_id else up.get_status(request_id)
+    return core.up.get_job_status(job_id) if job_id else core.up.get_status(request_id)
 
 
 @mcp.tool()
 def scheduled_list() -> dict:
     """Liste les publications planifiées."""
-    return up.list_scheduled()
+    return core.up.list_scheduled()
 
 
 @mcp.tool()
 def scheduled_cancel(job_id: str) -> dict:
     """Annule une publication planifiée. Seulement après accord explicite de l'utilisateur."""
-    r = up.cancel_scheduled(job_id)
+    r = core.up.cancel_scheduled(job_id)
     log("scheduled_cancel", {"job_id": job_id, "result": r})
     return r
 
@@ -205,33 +115,33 @@ def scheduled_cancel(job_id: str) -> dict:
 @mcp.tool()
 def history(page: int = 1, limit: int = 20) -> dict:
     """Historique des publications envoyées."""
-    return up.get_history(page=page, limit=limit)
+    return core.up.get_history(page=page, limit=limit)
 
 
 @mcp.tool()
-def account_stats(platforms: list[str], facebook_page_id: str = "") -> dict:
+def account_stats(platforms: list[str], facebook_page_id: str = "", shop_id: int = 0) -> dict:
     """Stats des comptes (abonnés, vues, portée...) pour instagram, tiktok, youtube, facebook, x."""
-    return up.get_analytics(UP_USER, platforms=platforms, page_id=facebook_page_id or None)
+    return core.up.get_analytics(_shop(shop_id)["up_user"], platforms=platforms, page_id=facebook_page_id or None)
 
 
 @mcp.tool()
 def post_stats(request_id: str, platform: str = "") -> dict:
     """Stats d'une publication précise (vues, likes, commentaires...)."""
-    return up.get_post_analytics(request_id, platform=platform or None)
+    return core.up.get_post_analytics(request_id, platform=platform or None)
 
 
 @mcp.tool()
-def best_times(platform: str) -> dict:
+def best_times(platform: str, shop_id: int = 0) -> dict:
     """Meilleures heures de publication suggérées pour un réseau."""
-    return up.get_best_times(UP_USER, platform)
+    return core.up.get_best_times(_shop(shop_id)["up_user"], platform)
 
 
 @mcp.tool()
 def journal(limit: int = 30) -> list[dict]:
     """Journal des actions faites via ce serveur (qui a publié/planifié/trié quoi)."""
-    with sqlite3.connect(DB) as c:
+    with core.db() as c:
         rows = c.execute("select ts,who,action,detail from journal order by ts desc limit ?", (limit,)).fetchall()
-    return [{"ts": a, "who": b, "action": d0, "detail": e} for a, b, d0, e in rows]
+    return [dict(r) for r in rows]
 
 
 # ---------------- Page de configuration (une seule fois, depuis le téléphone) ----------------
@@ -321,6 +231,18 @@ def with_auth(app):
     return wrapped
 
 
+def dispatcher(mcp_app, web_app):
+    async def app(scope, receive, send):
+        if scope["type"] == "http":
+            host = dict(scope.get("headers") or []).get(b"host", b"").decode().split(":")[0]
+            if host == core.STUDIO_DOMAIN:
+                await web_app(scope, receive, send)
+                return
+        await mcp_app(scope, receive, send)
+    return app
+
+
 if __name__ == "__main__":
-    uvicorn.run(with_auth(mcp.streamable_http_app()), host="127.0.0.1", port=8000, proxy_headers=True,
-                forwarded_allow_ips="127.0.0.1")
+    import webapp
+    uvicorn.run(dispatcher(with_auth(mcp.streamable_http_app()), webapp.app), host="127.0.0.1", port=8000,
+                proxy_headers=True, forwarded_allow_ips="127.0.0.1")
