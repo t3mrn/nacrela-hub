@@ -26,8 +26,17 @@ const ICONS = {
   shop: '<path d="M4 9l1.5-5h13L20 9M4 9v10a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9M4 9h16M9 20v-6h6v6"/>'
 };
 const ic = (n, c = "") => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ""}</svg>`;
-const PCOL = { instagram: "#D6336C", tiktok: "#111", youtube: "#E02424", facebook: "#1877F2", x: "#222", threads: "#333", pinterest: "#C8232C" };
-const pdot = k => `<i class="pdot" style="background:${PCOL[k] || "#999"}">${(PLAT_NAME[k] || k)[0]}</i>`;
+const PCOL = { instagram: "radial-gradient(circle at 30% 107%,#fdf497 0%,#fd5949 45%,#d6249f 60%,#285AEB 90%)", tiktok: "#111", youtube: "#E02424", facebook: "#1877F2", x: "#222", threads: "#333", pinterest: "#C8232C" };
+const PLOGO = {
+  instagram: '<rect x="4" y="4" width="16" height="16" rx="5" fill="none" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="3.6" fill="none" stroke="#fff" stroke-width="2"/><circle cx="16.8" cy="7.2" r="1.2" fill="#fff"/>',
+  tiktok: '<path fill="#fff" d="M16.6 3h-3.1v11.9a2.6 2.6 0 1 1-2.6-2.6c.3 0 .5 0 .8.1V9.2a5.8 5.8 0 1 0 4.9 5.7V9a7 7 0 0 0 4 1.3V7.2A4 4 0 0 1 16.6 3z"/>',
+  youtube: '<path fill="#fff" d="M9.5 7.8v8.4l7-4.2z"/>',
+  facebook: '<path fill="#fff" d="M13.4 21v-7.3h2.4l.4-2.9h-2.8V9c0-.8.2-1.4 1.4-1.4h1.5V5.1a19 19 0 0 0-2.2-.1c-2.2 0-3.7 1.3-3.7 3.8v2.1H8v2.9h2.4V21z"/>',
+  x: '<path fill="#fff" d="M17.2 4h2.6l-5.7 6.5L20.8 20h-5.2l-4.1-5.3L6.8 20H4.2l6.1-7L4 4h5.4l3.7 4.9zm-.9 14.4h1.4L8.4 5.5H6.9z"/>',
+  threads: '<text x="12" y="16.5" text-anchor="middle" font-size="14" font-weight="700" fill="#fff" font-family="Inter,sans-serif">@</text>',
+  pinterest: '<text x="12" y="17" text-anchor="middle" font-size="15" font-weight="800" fill="#fff" font-family="Georgia,serif">P</text>'
+};
+const pdot = k => `<i class="pdot" style="background:${PCOL[k] || "#999"}" title="${esc(PLAT_NAME[k] || k)}">${PLOGO[k] ? `<svg viewBox="0 0 24 24" width="62%" height="62%" aria-hidden="true">${PLOGO[k]}</svg>` : esc((PLAT_NAME[k] || k)[0])}</i>`;
 const S = { me: null, shop: null, folder: null, sel: new Set(), files: [] };
 
 async function api(path, opt = {}) {
@@ -63,7 +72,12 @@ async function boot() {
   refreshCounts();
 }
 async function refreshCounts() {
-  try { const d = await api("/api/scheduled"); S.planned = arr(d.upload_post).length; } catch { S.planned = null; }
+  try {
+    const d = await api("/api/scheduled"); const jobs = arr(d.upload_post); S.planned = jobs.length;
+    const ids = new Set(jobs.map(j => String(j.job_id || j.id)));
+    S.plannedIds = d.local.filter(p => ids.has(String(p.job_id))).flatMap(p => { try { return JSON.parse(p.file_ids); } catch { return []; } }).slice(0, 3);
+  } catch { S.planned = null; S.plannedIds = []; }
+  drawStack("sPlan", (S.plannedIds || []).map(thumbDot), S.planned);
   const b = $("#bPlan"); if (b) { b.hidden = !S.planned; b.textContent = S.planned || ""; }
   const k = $("#kPlan"); if (k) k.textContent = S.planned ?? "–";
 }
@@ -88,6 +102,12 @@ function head(title, sub, actions = "", search = false) {
     <div class="head"><h1>${title}</h1><p class="muted">${sub}</p></div>`;
 }
 function render(html) { $("#view").innerHTML = html; fillShops(); }
+const thumbDot = id => `<i class="sth" style="background-image:url('/api/thumb/${esc(id)}')"></i>`;
+function drawStack(id, items, total) {
+  const el = document.getElementById(id); if (!el) return;
+  const max = id === "sNet" ? 4 : 3; const shown = items.slice(0, max);
+  el.innerHTML = shown.join("") + (total > shown.length && shown.length ? `<i class="sth more">+${total - shown.length}</i>` : "");
+}
 const emptyBox = (icon, txt, extra = "") => `<div class="empty"><span class="circle">${ic(icon, "xl")}</span><p>${txt}</p>${extra}</div>`;
 
 /* ---------- Bibliothèque ---------- */
@@ -97,10 +117,10 @@ async function viewLibrary() {
     `<div class="hero"><div class="pill"><i>${ic("video")}</i><i>${ic("send")}</i><span>Drive · ${esc(S.shop.name)}</span></div>
        <h2>Tes créas, prêtes à partir.</h2><p>Choisis une vidéo, les réseaux et l'heure. Le reste part tout seul.</p></div>
      <div class="kpis">
-       <div class="kpi"><span class="circle">${ic("video")}</span><b id="kVid">–</b><span>Vidéos</span></div>
-       <div class="kpi"><span class="circle">${ic("image")}</span><b id="kImg">–</b><span>Photos</span></div>
-       <a class="kpi" href="#planning"><span class="circle">${ic("calendar")}</span><b id="kPlan">${S.planned ?? "–"}</b><span>Planifiées</span></a>
-       <a class="kpi" href="#comptes"><span class="circle">${ic("link")}</span><b id="kNet">–</b><span>Réseaux connectés</span></a>
+       <div class="kpi"><span class="stack" id="sVid"></span><span class="circle">${ic("video")}</span><b id="kVid">–</b><span>Vidéos</span></div>
+       <div class="kpi"><span class="stack" id="sImg"></span><span class="circle">${ic("image")}</span><b id="kImg">–</b><span>Photos</span></div>
+       <a class="kpi" href="#planning"><span class="stack" id="sPlan"></span><span class="circle">${ic("calendar")}</span><b id="kPlan">${S.planned ?? "–"}</b><span>Planifiées</span></a>
+       <a class="kpi" href="#comptes"><span class="stack" id="sNet"></span><span class="circle">${ic("link")}</span><b id="kNet">–</b><span>Réseaux connectés</span></a>
      </div>
      <div class="drop" id="drop"><span class="circle">${ic("upload")}</span><div class="t"><b>Importer des créas</b><span class="tiny muted">Glisse tes fichiers ici, ou choisis-les depuis ton téléphone ou ton PC.</span></div>
        <label class="btn sm" style="margin:0">Choisir<input type="file" class="fileIn" multiple accept="video/*,image/*" hidden></label><div id="upState"></div></div>
@@ -112,13 +132,18 @@ async function viewLibrary() {
   drop.ondragleave = () => drop.classList.remove("over");
   drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); uploadFiles(e.dataTransfer.files); };
   $("#q").oninput = () => drawLib();
-  connectedPlatforms().then(c => { const k = $("#kNet"); if (k) k.textContent = c ? c.length : "–"; });
+  connectedPlatforms().then(c => { const k = $("#kNet"); if (k) k.textContent = c ? c.length : "–"; drawStack("sNet", (c || []).map(pdot), (c || []).length); });
+  drawStack("sPlan", (S.plannedIds || []).map(thumbDot), S.planned);
   try {
     const d = await api(`/api/shops/${S.shop.id}/files` + (S.folder ? `?folder=${encodeURIComponent(S.folder)}` : ""));
     S.files = d.files;
     $("#crumbs").innerHTML = [`<button onclick="openFolder(null)">${esc(S.shop.name)}</button>`].concat(d.path.map(p => `<button onclick="openFolder('${esc(p.id)}')">${esc(p.name)}</button>`)).join("");
     $("#kVid").textContent = d.files.filter(isVideo).length;
     $("#kImg").textContent = d.files.filter(isImage).length;
+    const recent = l => [...l].sort((a, b) => (b.createdTime || "").localeCompare(a.createdTime || ""));
+    const vids = recent(d.files.filter(isVideo)), imgs = recent(d.files.filter(isImage));
+    drawStack("sVid", vids.slice(0, 3).map(f => thumbDot(f.id)), vids.length);
+    drawStack("sImg", imgs.slice(0, 3).map(f => thumbDot(f.id)), imgs.length);
     drawLib();
   } catch (e) { $("#lib").innerHTML = emptyBox("x", "Impossible de lire le Drive : " + esc(e.message)); }
 }
