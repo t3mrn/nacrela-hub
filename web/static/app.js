@@ -36,7 +36,7 @@ const PLOGO = {
   threads: '<text x="12" y="16.5" text-anchor="middle" font-size="14" font-weight="700" fill="#fff" font-family="Inter,sans-serif">@</text>',
   pinterest: '<text x="12" y="17" text-anchor="middle" font-size="15" font-weight="800" fill="#fff" font-family="Georgia,serif">P</text>'
 };
-const pdot = k => `<i class="pdot" style="background:${PCOL[k] || "#999"}" title="${esc(PLAT_NAME[k] || k)}">${PLOGO[k] ? `<svg viewBox="0 0 24 24" width="62%" height="62%" aria-hidden="true">${PLOGO[k]}</svg>` : esc((PLAT_NAME[k] || k)[0])}</i>`;
+const pdot = k => `<i class="pdot" style="background:${PCOL[k] || "#999"}" title="${esc(PLAT_NAME[k] || k)}">${PLOGO[k] ? `<svg viewBox="0 0 24 24" aria-hidden="true">${PLOGO[k]}</svg>` : esc((PLAT_NAME[k] || k)[0])}</i>`;
 const S = { me: null, shop: null, folder: null, sel: new Set(), files: [], rt: 0, q: "", view: () => {} };
 
 /* Cache : les pages s'affichent tout de suite avec les dernières données, puis se mettent à jour en silence. */
@@ -458,4 +458,12 @@ async function newFolder(btn) {
   try { await api(`/api/shops/${S.shop.id}/new-folder`, { method: "POST" }); S.me = await api("/api/me"); S.shop = S.me.shops.find(s => s.id === S.shop.id); toast("Nouveau dossier créé"); } catch (e) { toast(e.message, true); btn.disabled = false; }
 }
 
+/* centre parfaitement chaque logo dans sa pastille, quel que soit son dessin */
+function fitLogos(root = document) {
+  root.querySelectorAll(".pdot svg:not([data-fit])").forEach(sv => {
+    try { const b = sv.getBBox(); if (!b.width) return; const m = Math.max(b.width, b.height);
+      sv.setAttribute("viewBox", `${b.x + b.width / 2 - m / 2} ${b.y + b.height / 2 - m / 2} ${m} ${m}`); sv.dataset.fit = "1"; } catch {}
+  });
+}
+new MutationObserver(() => requestAnimationFrame(() => fitLogos())).observe(document.body, { childList: true, subtree: true });
 boot();
