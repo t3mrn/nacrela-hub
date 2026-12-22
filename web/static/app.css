@@ -591,3 +591,7 @@ input[type=checkbox]:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(20,18,
 .dir .ic{width:17px;height:17px;color:#b08a92}
 .dir:active{transform:scale(.96)}
 @media (hover:hover){.dir:hover{box-shadow:var(--sh2);transform:translateY(-1px)}}
+
+.lib-t{align-items:center}
+.lib-t h3{line-height:1}
+.lib-n{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 8px;line-height:1;font-size:12.5px;font-variant-numeric:tabular-nums;transform:translateY(1px)}
