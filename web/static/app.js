@@ -612,16 +612,17 @@ S.hero = { day: new Date(), week: 0 };
 function drawHeroWeek() {
   const el = $("#heroWeek"); if (!el) return;
   const today = new Date(), ws = addDays(startOfWeek(today), S.hero.week * 7), ev = visibleEvents(), sel = S.hero.day;
-  const dayEv = ev.filter(e => sameDay(e.when, sel));
-  const label = sameDay(sel, today) ? "Aujourd'hui" : sel.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "short" });
+  const inWeek = sel >= ws && sel < addDays(ws, 7);
+  const dayEv = inWeek ? ev.filter(e => sameDay(e.when, sel)) : ev.filter(e => e.when >= ws && e.when < addDays(ws, 7)).sort((a, b) => a.when - b.when);
+  const label = !inWeek ? "Semaine du " + ws.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) : sameDay(sel, today) ? "Aujourd'hui" : sel.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "short" });
   el.innerHTML = `<div class="hw-h"><span class="hw-nav"><button aria-label="Semaine précédente" onclick="heroWeek(-1)">${ic("left")}</button><b>${S.hero.week === 0 ? "Cette semaine" : ws.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " – " + addDays(ws, 6).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</b><button aria-label="Semaine suivante" onclick="heroWeek(1)">${ic("right")}</button></span><a href="#planning" onclick="S.cal.day=new Date(${sel.getTime()});S.cal.mode='week'">Planning ${ic("arrow")}</a></div>
     <div class="hw-days">${[...Array(7)].map((_, i) => { const d = addDays(ws, i), n = ev.filter(e => sameDay(e.when, d)).length;
-      return `<button class="hw-d ${sameDay(d, sel) ? "sel" : ""} ${sameDay(d, today) ? "today" : ""} ${d < today && !sameDay(d, today) ? "past" : ""}" onclick="heroPick(${d.getTime()})"><span>${DAYS[i][0]}</span><b>${d.getDate()}</b><i class="${n ? "" : "z"}">${n > 9 ? "+9" : (n || "")}</i></button>`; }).join("")}</div>
+      return `<button class="hw-d ${sameDay(d, sel) ? "sel" : ""} ${sameDay(d, today) ? "today" : ""} ${d < today && !sameDay(d, today) ? "past" : ""}" onclick="heroPick(${d.getTime()})"><span>${sameDay(d, today) ? "Auj." : DAYS[i][0]}</span><b>${d.getDate()}</b><i class="${n ? "" : "z"}">${n > 9 ? "+9" : (n || "")}</i></button>`; }).join("")}</div>
     <div class="hw-list">${dayEv.length ? dayEv.slice(0, 3).map(e => `<button class="hw-next" onclick="openEvent('${esc(e.id)}')">${e.files[0] ? `<i class="hw-th" style="background-image:url('/api/thumb/${esc(e.files[0])}')"></i>` : ic("clock")}<span><b>${esc(e.title)}</b><small>${hm(e.when)} · ${e.plats.slice(0, 4).map(pdot).join("")}</small></span>${ic("right")}</button>`).join("") + (dayEv.length > 3 ? `<a class="hw-more" href="#planning" onclick="S.cal.day=new Date(${sel.getTime()});S.cal.mode='day'">+${dayEv.length - 3} autres</a>` : "")
       : `<a class="hw-next" href="#planning" onclick="S.cal.day=new Date(${sel.getTime()});S.cal.mode='day'">${ic("calendar")}<span><b>Rien de programmé</b><small>${label} · ouvrir le planning</small></span>${ic("right")}</a>`}</div>`;
 }
 function heroPick(t) { S.hero.day = new Date(t); drawHeroWeek(); }
-function heroWeek(n) { S.hero.week += n; const ws = addDays(startOfWeek(new Date()), S.hero.week * 7); S.hero.day = S.hero.week === 0 ? new Date() : ws; drawHeroWeek(); }
+function heroWeek(n) { S.hero.week += n; drawHeroWeek(); } /* la sélection ne bouge pas en changeant de semaine */
 /* ---------- notifications (style iOS) ---------- */
 const WHO_NAME = w => (S.me?.names || {})[w] || (w === "teo" ? "Téo" : w === "pote" ? "Jules" : (w || "Quelqu'un"));
 function ago(ts) {
