@@ -302,7 +302,7 @@ async function openPublish(ids) {
     <p class="tiny muted" id="platHint"></p>
     <label for="cap">Texte (légende)</label><textarea id="cap" placeholder="Ta légende, hashtags…"></textarea>
     <details style="margin-top:10px"><summary class="tiny">Texte différent par réseau, titre YouTube…</summary>
-      ${PLATS.map(([k, n]) => `<label for="t_${k}">${n}${k === "youtube" ? " (titre, obligatoire)" : ""}</label><input id="t_${k}" placeholder="Vide = légende par défaut">`).join("")}
+      ${PLATS.map(([k, n]) => `<label for="t_${k}">${n}${k === "youtube" ? " (titre · publié en Short)" : ""}</label><input id="t_${k}" placeholder="Vide = légende par défaut">`).join("")}
       <label for="ytd">Description YouTube</label><textarea id="ytd"></textarea>
       <label for="fc">Premier commentaire</label><input id="fc">
     </details>
