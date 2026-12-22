@@ -435,3 +435,4 @@ img.pdot.logo-youtube,img.pdot.logo-pinterest{box-shadow:0 0 0 1px var(--line),0
 .up.err-box .up-ic{background:var(--errbg);color:var(--err)}
 @media (max-width:900px){.drop-chips{display:none}}
 @media (max-width:759px){.drop{padding:14px;gap:12px}.drop-ic{width:46px;height:46px;border-radius:14px}.drop-t .d-desk{display:none}.drop-t .d-mob{display:block}.drop-btn{display:none}}
+#nav{margin-top:12px}
