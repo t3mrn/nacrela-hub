@@ -42,7 +42,15 @@ if CONFIGURED:
     up = UploadPostClient(api_key=CFG["upload_post_api_key"])
     sa_creds = service_account.Credentials.from_service_account_file(
         str(SECRETS / "google.json"), scopes=["https://www.googleapis.com/auth/drive"])
-    drive = build("drive", "v3", credentials=sa_creds, cache_discovery=False)
+    class _TLDrive:
+        """googleapiclient n'est pas thread-safe : un client par thread (sinon crash sous charge)."""
+        _tl = threading.local()
+        def __getattr__(self, name):
+            d = getattr(self._tl, "d", None)
+            if d is None:
+                d = self._tl.d = build("drive", "v3", credentials=sa_creds, cache_discovery=False)
+            return getattr(d, name)
+    drive = _TLDrive()
 SA_EMAIL = json.loads((SECRETS / "google.json").read_text()).get("client_email", "") if CONFIGURED else ""
 
 DATA.mkdir(parents=True, exist_ok=True)
@@ -138,11 +146,13 @@ def download(file_id: str) -> Path:
     return p
 
 
+_tok_lock = threading.Lock()
 def sa_token() -> str:
     from google.auth.transport.requests import Request
-    if not sa_creds.valid:
-        sa_creds.refresh(Request())
-    return sa_creds.token
+    with _tok_lock:
+        if not sa_creds.valid:
+            sa_creds.refresh(Request())
+        return sa_creds.token
 
 
 # ---------------- Drive (user OAuth, drive.file: uploads + app folders) ----------------

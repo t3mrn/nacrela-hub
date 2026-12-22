@@ -537,3 +537,9 @@ img.pdot.logo-youtube,img.pdot.logo-pinterest{box-shadow:0 0 0 1px var(--line),0
 .nt-scroll{scroll-snap-type:y mandatory;scroll-padding:2px}
 .hero-n{justify-content:space-between}
 .logo-sb .sb{width:38px;height:38px;border-radius:12px;font-size:14px;box-shadow:0 6px 16px rgba(224,66,143,.25)}
+
+/* tuiles toutes de la même hauteur : nom sur 2 lignes max */
+.tile .nm{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:calc(13px*1.3*2 + 12px)}
+.tile .th{background-color:#f1ecee}
+.tile .th[style*="thumb"]{animation:thpulse 1.4s ease-in-out infinite alternate}
+@keyframes thpulse{from{background-color:#f3eef0}to{background-color:#e9e3e6}}

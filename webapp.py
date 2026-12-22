@@ -1,4 +1,6 @@
 """Nacrela Studio: private web app (served on studio.<domain>)."""
+import asyncio
+import re
 import hmac
 import json
 import secrets as pysecrets
@@ -205,27 +207,41 @@ async def media(req: Request):
     return StreamingResponse(body(), status_code=upstream.status_code, headers=out)
 
 
+_THUMB_DIR = core.DATA / "thumbs"
+_THUMB_DIR.mkdir(exist_ok=True)
+_thumb_sem = asyncio.Semaphore(6)
+_thumb_http = httpx.AsyncClient(timeout=15, follow_redirects=True)
+_THUMB_HDR = {"Cache-Control": "private, max-age=604800"}
+
+
 @guard
 async def thumb(req: Request):
     fid = req.path_params["fid"]
-    hit = _thumb_cache.get(fid)
-    if hit and hit[0] > time.time() - 3600:
-        return Response(hit[1], media_type=hit[2], headers={"Cache-Control": "private, max-age=3600"})
-    try:
-        meta = await run_in_threadpool(core.file_meta, fid)
-    except Exception:
+    if not re.fullmatch(r"[\w-]{10,80}", fid):
         return Response(status_code=404)
-    link = meta.get("thumbnailLink")
-    if not link:
-        return Response(status_code=404)
-    link = link.split("=s")[0] + "=s640"
-    async with httpx.AsyncClient(timeout=20, follow_redirects=True) as cl:
-        r = await cl.get(link, headers={"Authorization": "Bearer " + await run_in_threadpool(core.sa_token)})
-    if r.status_code != 200:
-        return Response(status_code=404)
-    ct = r.headers.get("content-type", "image/jpeg")
-    _thumb_cache[fid] = (time.time(), r.content, ct)
-    return Response(r.content, media_type=ct, headers={"Cache-Control": "private, max-age=3600"})
+    f = _THUMB_DIR / (fid + ".jpg")
+    if f.exists() and f.stat().st_size > 0:
+        return Response(f.read_bytes(), media_type="image/jpeg", headers=_THUMB_HDR)
+    async with _thumb_sem:
+        if f.exists() and f.stat().st_size > 0:
+            return Response(f.read_bytes(), media_type="image/jpeg", headers=_THUMB_HDR)
+        try:
+            tok = await run_in_threadpool(core.sa_token)
+            h = {"Authorization": "Bearer " + tok}
+            m = await _thumb_http.get(f"https://www.googleapis.com/drive/v3/files/{fid}",
+                                      params={"fields": "thumbnailLink", "supportsAllDrives": "true"}, headers=h)
+            link = m.json().get("thumbnailLink") if m.status_code == 200 else None
+            if not link:
+                return Response(status_code=404, headers={"Cache-Control": "no-store"})
+            r = await _thumb_http.get(link.split("=s")[0] + "=s480", headers=h)
+        except Exception:
+            return Response(status_code=404, headers={"Cache-Control": "no-store"})
+        if r.status_code != 200 or not r.content:
+            return Response(status_code=404, headers={"Cache-Control": "no-store"})
+        tmp = f.with_suffix(".tmp")
+        tmp.write_bytes(r.content)
+        tmp.replace(f)
+        return Response(r.content, media_type=r.headers.get("content-type", "image/jpeg"), headers=_THUMB_HDR)
 
 
 @guard
