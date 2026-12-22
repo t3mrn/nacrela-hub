@@ -488,3 +488,8 @@ img.pdot.logo-youtube,img.pdot.logo-pinterest{box-shadow:0 0 0 1px var(--line),0
   .view.fit .mc{min-height:0;overflow:hidden}
 }
 @media (max-width:1100px){.wk-b{max-height:calc(100svh - 240px)}}
+/* colonnes alignées : pas de barre de défilement qui décale la grille */
+.wk-b{scrollbar-width:none}
+.wk-b::-webkit-scrollbar{display:none}
+.hrs span{transform:translateY(-7px)}
+.hrs span:first-child{visibility:hidden}
