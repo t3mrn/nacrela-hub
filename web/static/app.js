@@ -204,19 +204,11 @@ async function viewLibrary() {
        <a class="kpi" href="#planning"><span class="stack" id="sPlan"></span><span class="circle">${ic("calendar")}</span><b id="kPlan">${S.planned ?? "–"}</b><span>Planifiées</span></a>
        <a class="kpi" href="#comptes"><span class="stack" id="sNet"></span><span class="circle">${ic("link")}</span><b id="kNet">–</b><span>Réseaux connectés</span></a>
      </div>
-     <label class="drop" id="drop"><input type="file" class="fileIn" multiple accept="video/*,image/*" hidden>
-       <span class="drop-ic">${ic("upload")}</span>
-       <span class="drop-t"><b class="d-desk">Glisse tes vidéos ici</b><b class="d-mob">Ajouter des vidéos</b><span class="d-desk">ou clique pour les choisir sur ton ordinateur</span><span class="d-mob">Depuis ta galerie ou tes fichiers</span></span>
-       <span class="drop-chips">${["MP4", "MOV", "JPG", "PNG"].map(x => `<i>${x}</i>`).join("")}</span>
-       <span class="btn primary sm drop-btn">${ic("plus")} Parcourir</span>
-     </label><div id="upState"></div>
-     <div class="sec-h"><div class="crumbs" id="crumbs"></div><span class="tiny muted" id="cnt"></span></div>
+     <div class="lib-h"><div class="lib-t"><h3>Créas</h3><span class="lib-n" id="cnt"></span></div>
+       <label class="btn primary up-btn" id="drop"><input type="file" class="fileIn" multiple accept="video/*,image/*" hidden>${ic("upload")}<span class="d-desk">Ajouter des vidéos</span><span class="d-mob">Ajouter</span></label></div>
+     <div class="crumbs" id="crumbs"></div><div id="upState"></div>
      <div id="lib"><div class="grid">${'<div class="skel" style="aspect-ratio:9/14"></div>'.repeat(4)}</div></div>`);
   document.querySelectorAll(".fileIn").forEach(i => i.onchange = e => uploadFiles(e.target.files));
-  const drop = $("#drop");
-  drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
-  drop.ondragleave = e => { if (!drop.contains(e.relatedTarget)) drop.classList.remove("over"); };
-  drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); uploadFiles(e.dataTransfer.files); };
   $("#q").value = S.q;
   $("#q").oninput = e => { S.q = e.target.value; drawLib(); };
   connectedPlatforms().then(c => { const k = $("#kNet"); if (k) k.textContent = c ? c.length : "–"; drawStack("sNet", (c || []).map(pdot), (c || []).length); });
@@ -225,7 +217,7 @@ async function viewLibrary() {
   try {
     const d = await api(`/api/shops/${S.shop.id}/files` + (S.folder ? `?folder=${encodeURIComponent(S.folder)}` : ""));
     S.files = d.files;
-    $("#crumbs").innerHTML = [`<button onclick="openFolder(null)">${esc(S.shop.name)}</button>`].concat(d.path.map(p => `<button onclick="openFolder('${esc(p.id)}')">${esc(p.name)}</button>`)).join("");
+    $("#crumbs").innerHTML = d.path.length ? [`<button onclick="openFolder(null)">Toutes les créas</button>`].concat(d.path.map(p => `<button onclick="openFolder('${esc(p.id)}')">${esc(p.name)}</button>`)).join("") : "";
     $("#kVid").textContent = d.files.filter(isVideo).length;
     $("#kImg").textContent = d.files.filter(isImage).length;
     const recent = l => [...l].sort((a, b) => (b.createdTime || "").localeCompare(a.createdTime || ""));
@@ -239,10 +231,12 @@ async function viewLibrary() {
 function drawLib() {
   const q = (S.q || "").toLowerCase().trim();
   const list = S.files.filter(f => !q || f.name.toLowerCase().includes(q));
-  $("#cnt").textContent = `${list.filter(f => !isFolder(f)).length} fichier(s)`;
+  { const n = list.filter(f => !isFolder(f)).length; $("#cnt").textContent = n; }
   if (!list.length) { $("#lib").innerHTML = q ? emptyBox("search", "Aucune créa ne correspond.") : emptyBox("sparkle", "Aucune créa ici pour l'instant.<br>Importe une vidéo ou dépose-la dans le Drive."); return; }
-  const sorted = [...list].sort((a, b) => isFolder(b) - isFolder(a) || (b.createdTime || "").localeCompare(a.createdTime || ""));
-  $("#lib").innerHTML = `<div class="grid">${sorted.map(tile).join("")}</div>`;
+  const sorted = [...list].sort((a, b) => (b.createdTime || "").localeCompare(a.createdTime || ""));
+  const dirs = sorted.filter(isFolder), files = sorted.filter(f => !isFolder(f));
+  $("#lib").innerHTML = (dirs.length ? `<div class="dirs">${dirs.map(f => `<button class="dir" onclick="openFolder('${esc(f.id)}')">${ic("folder")}<span>${esc(f.name)}</span></button>`).join("")}</div>` : "")
+    + (files.length ? `<div class="grid">${files.map(tile).join("")}</div>` : emptyBox("sparkle", "Aucune créa dans ce dossier."));
   updateSel();
 }
 function tile(f) {
@@ -289,8 +283,11 @@ async function uploadFiles(list) {
   xhr.send(fd);
 }
 /* glisser-déposer n'importe où sur la page */
-window.addEventListener("dragover", e => { if ([...(e.dataTransfer?.types || [])].includes("Files")) { e.preventDefault(); $("#drop")?.classList.add("over"); } });
-window.addEventListener("drop", e => { if (e.dataTransfer?.files?.length) { e.preventDefault(); $("#drop")?.classList.remove("over"); if ($("#drop")) uploadFiles(e.dataTransfer.files); } });
+/* glisser des fichiers n'importe où sur la Bibliothèque */
+const dropOv = () => $("#dropOv") || document.body.appendChild(Object.assign(document.createElement("div"), { id: "dropOv", innerHTML: `<div><span>${ic("upload")}</span><b>Lâche pour ajouter au Drive</b></div>` }));
+window.addEventListener("dragover", e => { if ($("#drop") && [...(e.dataTransfer?.types || [])].includes("Files")) { e.preventDefault(); dropOv().classList.add("on"); } });
+window.addEventListener("dragleave", e => { if (!e.relatedTarget) $("#dropOv")?.classList.remove("on"); });
+window.addEventListener("drop", e => { $("#dropOv")?.classList.remove("on"); if (e.dataTransfer?.files?.length) { e.preventDefault(); if ($("#drop")) uploadFiles(e.dataTransfer.files); } });
 function openSheet(html) { $("#sheet-body").innerHTML = html; $("#sheet").hidden = false; document.body.style.overflow = "hidden"; }
 function closeSheet() { $("#sheet").hidden = true; document.body.style.overflow = ""; $("#sheet-body").innerHTML = ""; if (S.pending) softRefresh(); }
 function openFile(id) {

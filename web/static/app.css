@@ -564,3 +564,30 @@ input[type=checkbox]:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(20,18,
 .cf.pop .pdot{animation:ckpop .42s .04s cubic-bezier(.34,1.6,.5,1)}
 @keyframes ckpop{0%{transform:scale(.7)}55%{transform:scale(1.15)}100%{transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){input[type=checkbox],.cf,.cf *{transition:none!important;animation:none!important}}
+
+/* en-tête des créas : titre + compteur + petit bouton */
+.lib-h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 2px 14px}
+.lib-t{display:flex;align-items:baseline;gap:10px;min-width:0}
+.lib-t h3{margin:0;font:400 26px/1.1 var(--serif);letter-spacing:-.02em}
+.lib-n{font-size:13px;font-weight:600;color:var(--muted);background:#fff;border-radius:99px;padding:2px 10px;box-shadow:var(--sh)}
+.lib-n:empty{display:none}
+.up-btn{margin:0;gap:8px;padding:10px 16px;border-radius:99px;font-size:13.5px;transition:transform .15s,box-shadow .2s}
+.up-btn .ic{width:16px;height:16px}
+.up-btn:active{transform:scale(.96)}
+.up-btn .d-mob{display:none}
+#crumbs:empty{display:none}
+#crumbs{margin:-4px 2px 12px}
+@media (max-width:759px){.up-btn .d-desk{display:none}.up-btn .d-mob{display:inline}.lib-t h3{font-size:20px}}
+#dropOv{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:rgba(250,246,247,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);opacity:0;pointer-events:none;transition:opacity .18s}
+#dropOv.on{opacity:1}
+#dropOv>div{display:flex;flex-direction:column;align-items:center;gap:14px;padding:38px 54px;border:2px dashed var(--ink);border-radius:28px;background:#fff;box-shadow:var(--sh2);transform:scale(.96);transition:transform .25s cubic-bezier(.34,1.5,.5,1)}
+#dropOv.on>div{transform:scale(1)}
+#dropOv span{width:56px;height:56px;border-radius:18px;display:grid;place-items:center;color:#fff;background:linear-gradient(145deg,#2a2426,#141214);animation:bob .8s ease-in-out infinite}
+#dropOv span .ic{width:24px;height:24px}
+#dropOv b{font-size:16px}
+
+.dirs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.dir{display:inline-flex;align-items:center;gap:8px;border:0;background:#fff;border-radius:14px;padding:9px 14px;font:500 13.5px var(--sans);color:var(--ink);box-shadow:var(--sh);cursor:pointer;transition:transform .15s,box-shadow .2s}
+.dir .ic{width:17px;height:17px;color:#b08a92}
+.dir:active{transform:scale(.96)}
+@media (hover:hover){.dir:hover{box-shadow:var(--sh2);transform:translateY(-1px)}}
