@@ -4,6 +4,8 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const PLATS = [["instagram","Instagram"],["tiktok","TikTok"],["youtube","YouTube"],["facebook","Facebook"],["x","X"],["threads","Threads"],["pinterest","Pinterest"]];
 const PLAT_NAME = Object.fromEntries(PLATS);
 const ICONS = {
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  arrow: '<path d="M7 17L17 7M8 7h9v9"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   video: '<rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3"/>',
   image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
@@ -48,69 +50,106 @@ function arr(x) { if (Array.isArray(x)) return x; if (!x || typeof x !== "object
 /* ---------- shell ---------- */
 async function boot() {
   try { S.me = await api("/api/me"); } catch (e) { $("#view").innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
-  $("#who").textContent = "Connecté : " + S.me.who;
+  $("#who").textContent = S.me.who === "teo" ? "Téo" : S.me.who === "pote" ? "Associé" : S.me.who;
+  $("#av").textContent = (S.me.who || "?")[0];
   const saved = (() => { try { return +localStorage.getItem("nh_shop"); } catch { return 0; } })();
   S.shop = S.me.shops.find(s => s.id === saved) || S.me.shops[0];
   fillShops();
   $("#shop").onchange = e => setShop(+e.target.value);
   window.addEventListener("hashchange", route);
   document.addEventListener("click", e => { if (e.target.closest("[data-close]")) closeSheet(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#sheet").hidden) closeSheet(); });
   route();
+  refreshCounts();
+}
+async function refreshCounts() {
+  try { const d = await api("/api/scheduled"); S.planned = arr(d.upload_post).length; } catch { S.planned = null; }
+  const b = $("#bPlan"); if (b) { b.hidden = !S.planned; b.textContent = S.planned || ""; }
+  const k = $("#kPlan"); if (k) k.textContent = S.planned ?? "–";
 }
 function fillShops() {
   const opts = S.me.shops.map(s => `<option value="${s.id}" ${s.id === S.shop.id ? "selected" : ""}>${esc(s.name)}</option>`).join("");
   $("#shop").innerHTML = opts;
   document.querySelectorAll(".mshop").forEach(el => el.innerHTML = opts);
 }
-function setShop(id) { S.shop = S.me.shops.find(s => s.id === id); S.folder = null; S.sel.clear(); try { localStorage.setItem("nh_shop", id); } catch {} fillShops(); route(); }
+function setShop(id) { S.shop = S.me.shops.find(s => s.id === id); S.folder = null; clearSel(); try { localStorage.setItem("nh_shop", id); } catch {} fillShops(); route(); }
 function route() {
   const v = (location.hash || "#bibliotheque").slice(1);
   document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", a.dataset.v === v));
+  if (v !== "bibliotheque") $("#selbar").hidden = true;
   ({ bibliotheque: viewLibrary, planning: viewPlanning, publie: viewPublished, comptes: viewAccounts, reglages: viewSettings }[v] || viewLibrary)();
   window.scrollTo(0, 0);
 }
-function head(title, sub, actions = "") {
-  return `<div class="mobile-top"><span class="logo" style="font:600 18px var(--serif)">Nacrela <em style="color:var(--wine)">Studio</em></span>
-    ${S.me.shops.length > 1 ? `<select class="mshop" aria-label="Shop" onchange="setShop(+this.value)"></select>` : `<span class="tiny muted">${esc(S.shop.name)}</span>`}</div>
-    <div class="head"><div><h1>${title}</h1><p class="muted">${sub}</p></div><div class="row">${actions}</div></div>`;
+function head(title, sub, actions = "", search = false) {
+  return `<div class="mobile-top"><span class="l"><span class="brand-mark sm">N</span>Nacrela Studio</span>
+      ${S.me.shops.length > 1 ? `<select class="mshop" aria-label="Shop" onchange="setShop(+this.value)"></select>` : `<span class="avatar">${esc((S.me.who || "?")[0])}</span>`}</div>
+    <div class="topbar">${search ? `<div class="search">${ic("search")}<input id="q" type="search" placeholder="Rechercher une créa…" autocomplete="off"></div>` : ""}
+      <div class="row">${actions}</div></div>
+    <div class="head"><h1>${title}</h1><p class="muted">${sub}</p></div>`;
 }
 function render(html) { $("#view").innerHTML = html; fillShops(); }
+const emptyBox = (icon, txt, extra = "") => `<div class="empty"><span class="circle">${ic(icon, "xl")}</span><p>${txt}</p>${extra}</div>`;
 
 /* ---------- Bibliothèque ---------- */
 async function viewLibrary() {
-  render(head("Bibliothèque", "Toutes les créas du dossier Drive du shop. Ajoute des vidéos ici ou directement dans Drive, elles apparaissent toutes.",
-    `<button class="btn icon" onclick="viewLibrary()" aria-label="Actualiser">${ic("refresh")}</button><button class="btn primary" id="pubSel" hidden onclick="openPublish([...S.sel])">Publier la sélection</button>`) +
-    `<div class="drop" id="drop"><div class="drop-ic">${ic("upload")}</div><b>Importer des créas</b><p class="muted tiny" style="margin:4px 0 10px">Depuis ton téléphone ou ton PC. Elles vont directement dans le Drive.</p>
-      <label class="btn" style="margin:0;display:inline-flex">Choisir des fichiers<input type="file" id="fileIn" multiple accept="video/*,image/*" hidden></label>
-      <div id="upState"></div></div>
-     <div class="crumbs" id="crumbs"></div><div id="lib"><div class="empty">Chargement…</div></div>`);
+  render(head("Bibliothèque", "Toutes les créas du dossier Drive. Ajoute-les ici ou directement dans Drive.",
+    `<button class="btn icon" onclick="viewLibrary()" aria-label="Actualiser">${ic("refresh")}</button><label class="btn primary" style="margin:0">${ic("plus")} Importer<input type="file" class="fileIn" multiple accept="video/*,image/*" hidden></label>`, true) +
+    `<div class="hero"><div class="pill"><i>${ic("video")}</i><i>${ic("send")}</i><span>Drive · ${esc(S.shop.name)}</span></div>
+       <h2>Tes créas, prêtes à partir.</h2><p>Choisis une vidéo, les réseaux et l'heure. Le reste part tout seul.</p></div>
+     <div class="kpis">
+       <div class="kpi"><span class="circle">${ic("video")}</span><b id="kVid">–</b><span>Vidéos</span></div>
+       <div class="kpi"><span class="circle">${ic("image")}</span><b id="kImg">–</b><span>Photos</span></div>
+       <a class="kpi" href="#planning"><span class="circle">${ic("calendar")}</span><b id="kPlan">${S.planned ?? "–"}</b><span>Planifiées</span></a>
+       <a class="kpi" href="#comptes"><span class="circle">${ic("link")}</span><b id="kNet">–</b><span>Réseaux connectés</span></a>
+     </div>
+     <div class="drop" id="drop"><span class="circle">${ic("upload")}</span><div class="t"><b>Importer des créas</b><span class="tiny muted">Glisse tes fichiers ici, ou choisis-les depuis ton téléphone ou ton PC.</span></div>
+       <label class="btn sm" style="margin:0">Choisir<input type="file" class="fileIn" multiple accept="video/*,image/*" hidden></label><div id="upState"></div></div>
+     <div class="sec-h"><div class="crumbs" id="crumbs"></div><span class="tiny muted" id="cnt"></span></div>
+     <div id="lib"><div class="grid">${'<div class="skel" style="aspect-ratio:9/14"></div>'.repeat(4)}</div></div>`);
+  document.querySelectorAll(".fileIn").forEach(i => i.onchange = e => uploadFiles(e.target.files));
   const drop = $("#drop");
-  $("#fileIn").onchange = e => uploadFiles(e.target.files);
   drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
   drop.ondragleave = () => drop.classList.remove("over");
   drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); uploadFiles(e.dataTransfer.files); };
+  $("#q").oninput = () => drawLib();
+  connectedPlatforms().then(c => { const k = $("#kNet"); if (k) k.textContent = c ? c.length : "–"; });
   try {
     const d = await api(`/api/shops/${S.shop.id}/files` + (S.folder ? `?folder=${encodeURIComponent(S.folder)}` : ""));
     S.files = d.files;
-    const crumbs = [`<button onclick="openFolder(null)">${esc(S.shop.name)}</button>`].concat(d.path.map(p => `/ <button onclick="openFolder('${esc(p.id)}')">${esc(p.name)}</button>`));
-    $("#crumbs").innerHTML = crumbs.join(" ") + `<span class="muted tiny" style="margin-left:auto">${d.files.filter(f => !isFolder(f)).length} fichier(s)</span>`;
-    if (!d.files.length) { $("#lib").innerHTML = `<div class="empty">${ic("sparkle","xl")}<p>Aucune créa ici pour l'instant.<br>Importe une vidéo ou dépose-la dans le Drive.</p></div>`; return; }
-    const sorted = [...d.files].sort((a, b) => isFolder(b) - isFolder(a) || (b.createdTime || "").localeCompare(a.createdTime || ""));
-    $("#lib").innerHTML = `<div class="grid">${sorted.map(tile).join("")}</div>`;
-    updateSel();
-  } catch (e) { $("#lib").innerHTML = `<div class="card">Impossible de lire le Drive : ${esc(e.message)}</div>`; }
+    $("#crumbs").innerHTML = [`<button onclick="openFolder(null)">${esc(S.shop.name)}</button>`].concat(d.path.map(p => `<button onclick="openFolder('${esc(p.id)}')">${esc(p.name)}</button>`)).join("");
+    $("#kVid").textContent = d.files.filter(isVideo).length;
+    $("#kImg").textContent = d.files.filter(isImage).length;
+    drawLib();
+  } catch (e) { $("#lib").innerHTML = emptyBox("x", "Impossible de lire le Drive : " + esc(e.message)); }
+}
+function drawLib() {
+  const q = ($("#q")?.value || "").toLowerCase().trim();
+  const list = S.files.filter(f => !q || f.name.toLowerCase().includes(q));
+  $("#cnt").textContent = `${list.filter(f => !isFolder(f)).length} fichier(s)`;
+  if (!list.length) { $("#lib").innerHTML = q ? emptyBox("search", "Aucune créa ne correspond.") : emptyBox("sparkle", "Aucune créa ici pour l'instant.<br>Importe une vidéo ou dépose-la dans le Drive."); return; }
+  const sorted = [...list].sort((a, b) => isFolder(b) - isFolder(a) || (b.createdTime || "").localeCompare(a.createdTime || ""));
+  $("#lib").innerHTML = `<div class="grid">${sorted.map(tile).join("")}</div>`;
+  updateSel();
 }
 function tile(f) {
-  if (isFolder(f)) return `<button class="tile folder" onclick="openFolder('${esc(f.id)}')"><div class="th">${ic("folder","lg")}</div><div class="nm">${esc(f.name)}</div></button>`;
+  if (isFolder(f)) return `<button class="tile folder" onclick="openFolder('${esc(f.id)}')"><div class="th">${ic("folder", "lg")}</div><div class="nm">${esc(f.name)}</div><div class="dt">Dossier</div></button>`;
   const dur = f.videoMediaMetadata?.durationMillis ? Math.round(f.videoMediaMetadata.durationMillis / 1000) + " s" : "";
-  return `<button class="tile ${S.sel.has(f.id) ? "sel" : ""}" data-id="${esc(f.id)}" onclick="openFile('${esc(f.id)}')">
+  const d = f.createdTime ? new Date(f.createdTime).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) : "";
+  return `<div class="tile ${S.sel.has(f.id) ? "sel" : ""}" data-id="${esc(f.id)}" role="button" tabindex="0" onclick="openFile('${esc(f.id)}')" onkeydown="if(event.key==='Enter')openFile('${esc(f.id)}')">
+    <button class="chk" aria-label="Sélectionner" onclick="event.stopPropagation();toggleSel('${esc(f.id)}')">${ic(S.sel.has(f.id) ? "check" : "plus")}</button>
     <div class="th" style="${f.thumbnailLink ? `background-image:url('/api/thumb/${esc(f.id)}')` : ""}">${f.thumbnailLink ? "" : ic(isVideo(f) ? "video" : "image", "lg")}
       <span class="kind">${ic(isVideo(f) ? "video" : "image")}${isVideo(f) ? "Vidéo" + (dur ? " · " + dur : "") : isImage(f) ? "Photo" : "Fichier"}</span></div>
-    <div class="nm">${esc(f.name)}</div></button>`;
+    <div class="nm">${esc(f.name)}</div><div class="dt">${d} · ${fmtSize(f.size)}</div></div>`;
 }
-function openFolder(id) { S.folder = id; S.sel.clear(); viewLibrary(); }
-function updateSel() { const b = $("#pubSel"); if (b) { b.hidden = !S.sel.size; b.textContent = `Publier la sélection (${S.sel.size})`; } }
-function toggleSel(id) { S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id); document.querySelector(`.tile[data-id="${id}"]`)?.classList.toggle("sel", S.sel.has(id)); updateSel(); }
+function openFolder(id) { S.folder = id; clearSel(); viewLibrary(); }
+function updateSel() { const b = $("#selbar"); b.hidden = !S.sel.size || (location.hash && location.hash !== "#bibliotheque"); $("#selTxt").textContent = `${S.sel.size} sélectionnée(s)`; }
+function clearSel() { S.sel.clear(); document.querySelectorAll(".tile.sel").forEach(t => { t.classList.remove("sel"); const c = t.querySelector(".chk"); if (c) c.innerHTML = ic("plus"); }); updateSel(); }
+function toggleSel(id) {
+  S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id);
+  const t = document.querySelector(`.tile[data-id="${id}"]`);
+  if (t) { t.classList.toggle("sel", S.sel.has(id)); t.querySelector(".chk").innerHTML = ic(S.sel.has(id) ? "check" : "plus"); }
+  updateSel();
+}
 
 async function uploadFiles(list) {
   if (!list || !list.length) return;
@@ -143,9 +182,9 @@ function openFile(id) {
     <p class="tiny muted">${fmtSize(f.size)} · ajouté ${fmtDate(f.createdTime)}${f.owners?.[0]?.displayName ? " par " + esc(f.owners[0].displayName) : ""}</p>
     <div class="row" style="margin-top:12px">
       <button class="btn primary" onclick="openPublish(['${esc(id)}'])">${ic("send")} Publier / planifier</button>
-      <button class="btn" onclick="toggleSel('${esc(id)}');closeSheet()">${S.sel.has(id) ? "Retirer de la sélection" : "Ajouter à la sélection"}</button>
-      <button class="btn ghost" onclick="renameFile('${esc(id)}')">Renommer</button>
-      ${f.webViewLink ? `<a class="btn ghost" href="${esc(f.webViewLink)}" target="_blank" rel="noopener">Ouvrir dans Drive</a>` : ""}
+      <button class="btn" onclick="toggleSel('${esc(id)}');closeSheet()">${ic(S.sel.has(id) ? "x" : "plus")} ${S.sel.has(id) ? "Retirer" : "Sélectionner"}</button>
+      <button class="btn icon" aria-label="Renommer" onclick="renameFile('${esc(id)}')">${ic("edit")}</button>
+      ${f.webViewLink ? `<a class="btn icon" aria-label="Ouvrir dans Drive" href="${esc(f.webViewLink)}" target="_blank" rel="noopener">${ic("ext")}</a>` : ""}
     </div>
     <div id="renameBox"></div>`);
 }
@@ -178,13 +217,12 @@ async function openPublish(ids) {
       <label for="fc">Premier commentaire</label><input id="fc">
     </details>
     <label>Quand</label>
-    <div class="row"><label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:400"><input type="radio" name="when" value="now" style="width:auto"> Maintenant</label>
-      <label style="margin:0;display:flex;gap:6px;align-items:center;font-weight:400"><input type="radio" name="when" value="later" checked style="width:auto"> Planifier</label></div>
+    <div class="seg"><label><input type="radio" name="when" value="later" checked>${ic("calendar")}&nbsp;Planifier</label><label><input type="radio" name="when" value="now">${ic("send")}&nbsp;Maintenant</label></div>
     <input type="datetime-local" id="at" value="${local}" style="margin-top:8px">
-    <p class="tiny muted">Heure de ${esc(S.me.timezone.replace("Europe/", ""))} (même heure qu'à Paris).</p>
+    <p class="tiny muted" id="tzHint">Heure de Paris / Berlin.</p>
     <div id="recap"></div>
-    <div class="row" style="margin-top:14px"><button class="btn primary" id="goRecap">Vérifier</button><button class="btn ghost" data-close>Annuler</button></div>`);
-  document.querySelectorAll("input[name=when]").forEach(r => r.onchange = () => $("#at").hidden = r.value === "now" && r.checked);
+    <div class="row" style="margin-top:18px"><button class="btn primary" id="goRecap" style="flex:1">Vérifier ${ic("arrow")}</button><button class="btn" data-close>Annuler</button></div>`);
+  document.querySelectorAll("input[name=when]").forEach(r => r.onchange = () => { const now = document.querySelector("input[name=when]:checked").value === "now"; $("#at").hidden = now; $("#tzHint").hidden = now; });
   connectedPlatforms().then(c => {
     if (!c) return;
     document.querySelectorAll("#plats label").forEach(l => { const on = c.includes(l.dataset.p); l.classList.toggle("off", !on); if (!on) l.title = "Compte pas encore connecté"; else l.querySelector("input").checked = true; });
@@ -207,7 +245,7 @@ async function openPublish(ids) {
     const b = $("#goRecap"); b.textContent = body.scheduled_at ? "Confirmer la planification" : "Confirmer et publier";
     b.onclick = async () => {
       b.disabled = true; b.textContent = "Envoi… (ça peut prendre 1 min)";
-      try { const r = await api("/api/publish", { method: "POST", json: body }); toast(body.scheduled_at ? "Planifié ✓" : "Envoyé ✓"); S.sel.clear(); closeSheet(); location.hash = body.scheduled_at ? "#planning" : "#publie"; }
+      try { const r = await api("/api/publish", { method: "POST", json: body }); toast(body.scheduled_at ? "Planifié ✓" : "Envoyé ✓"); clearSel(); closeSheet(); refreshCounts(); location.hash = body.scheduled_at ? "#planning" : "#publie"; }
       catch (e) { b.disabled = false; b.textContent = "Réessayer"; toast(e.message, true); }
     };
   };
@@ -217,15 +255,16 @@ async function openPublish(ids) {
 function postRow(p, extra = "") {
   const plats = p.platforms ? (typeof p.platforms === "string" ? (() => { try { return JSON.parse(p.platforms); } catch { return [p.platforms]; } })() : p.platforms) : [];
   const names = p.file_names ? (() => { try { return JSON.parse(p.file_names).join(", "); } catch { return p.file_names; } })() : (p.title || p.video_title || "");
-  return `<div class="item"><div class="body">
-    <div class="date">${ic("clock")} ${fmtDate(p.scheduled_date || p.scheduled_at || p.created_at || p.ts)}</div>
-    <div class="t" style="word-break:break-word">${esc(names || "Publication")}</div>
+  const ds = p.scheduled_date || p.scheduled_at || p.created_at || p.ts; const d = ds ? new Date(ds) : null; const ok = d && !isNaN(d);
+  return `<div class="item"><div class="when">${ok ? `<b>${d.getDate()}</b><span>${d.toLocaleDateString("fr-FR", { month: "short" }).replace(".", "")}</span>` : ic("clock")}</div><div class="body">
+    <div class="t">${esc(names || "Publication")}</div>
+    <div class="sub">${ok ? d.toLocaleString("fr-FR", { weekday: "long", hour: "2-digit", minute: "2-digit" }) : ""}${p.who ? " · par " + esc(p.who) : ""}</div>
     ${p.caption && p.caption !== names ? `<div class="cap">${esc(p.caption)}</div>` : ""}
-    <div class="chips">${plats.map(x => `<span class="chip">${pdot(x)}${esc(PLAT_NAME[x] || x)}</span>`).join("")}${p.who ? `<span class="chip">par ${esc(p.who)}</span>` : ""}${extra}</div>
+    <div class="chips">${plats.map(x => `<span class="chip">${pdot(x)}${esc(PLAT_NAME[x] || x)}</span>`).join("")}${extra}</div>
   </div></div>`;
 }
 async function viewPlanning() {
-  render(head("Planning", "Ce qui va partir, et quand. Tu peux annuler une publication tant qu'elle n'est pas partie.", `<button class="btn icon" onclick="viewPlanning()" aria-label="Actualiser">${ic("refresh")}</button>`) + `<div id="pl" class="list"><div class="empty">Chargement…</div></div>`);
+  render(head("Planning", "Ce qui va partir, et quand. Tu peux annuler une publication tant qu'elle n'est pas partie.", `<button class="btn icon" onclick="viewPlanning()" aria-label="Actualiser">${ic("refresh")}</button><a class="btn primary" href="#bibliotheque">${ic("plus")} Programmer</a>`) + `<div id="pl" class="list">${'<div class="skel" style="height:92px"></div>'.repeat(3)}</div>`);
   try {
     const d = await api("/api/scheduled");
     const jobs = arr(d.upload_post).filter(j => !j.user || j.user === S.shop.up_user || j.profile_username === S.shop.up_user);
@@ -234,19 +273,19 @@ async function viewPlanning() {
     $("#pl").innerHTML = jobs.length ? jobs.map(j => {
       const jid = j.job_id || j.id; const loc = localByJob[jid] || {};
       return postRow({ ...j, ...loc, scheduled_date: j.scheduled_date || loc.scheduled_at },
-        `<button class="btn danger" style="padding:4px 12px;font-size:12.5px" onclick="cancelJob('${esc(jid)}',this)">Annuler</button>`);
-    }).join("") : `<div class="empty">${ic("calendar","xl")}<p>Rien de planifié.<br>Choisis une créa dans la Bibliothèque pour la programmer.</p><a class="btn primary" href="#bibliotheque">Aller à la bibliothèque</a></div>`;
+        `<button class="btn danger sm" onclick="cancelJob('${esc(jid)}',this)">Annuler</button>`);
+    }).join("") : emptyBox("calendar", "Rien de planifié.<br>Choisis une créa dans la Bibliothèque pour la programmer.", `<a class="btn primary" href="#bibliotheque">Aller à la bibliothèque</a>`);
   } catch (e) { $("#pl").innerHTML = `<div class="card">${esc(e.message)}</div>`; }
 }
 async function cancelJob(jid, btn) {
   if (btn.dataset.ok !== "1") { btn.dataset.ok = "1"; btn.textContent = "Sûr ? Toucher encore"; return; }
   btn.disabled = true;
-  try { await api(`/api/scheduled/${encodeURIComponent(jid)}`, { method: "DELETE" }); toast("Publication annulée"); viewPlanning(); } catch (e) { toast(e.message, true); btn.disabled = false; }
+  try { await api(`/api/scheduled/${encodeURIComponent(jid)}`, { method: "DELETE" }); toast("Publication annulée"); viewPlanning(); refreshCounts(); } catch (e) { toast(e.message, true); btn.disabled = false; }
 }
 
 /* ---------- Publié ---------- */
 async function viewPublished() {
-  render(head("Publié", "Historique des envois sur les réseaux, avec les stats quand les réseaux les donnent.", `<button class="btn icon" onclick="viewPublished()" aria-label="Actualiser">${ic("refresh")}</button>`) + `<div id="pb" class="list"><div class="empty">Chargement…</div></div>`);
+  render(head("Publié", "Historique des envois sur les réseaux, avec les stats quand les réseaux les donnent.", `<button class="btn icon" onclick="viewPublished()" aria-label="Actualiser">${ic("refresh")}</button>`) + `<div id="pb" class="list">${'<div class="skel" style="height:92px"></div>'.repeat(3)}</div>`);
   try {
     const d = await api("/api/history");
     const hist = arr(d.upload_post);
@@ -259,8 +298,8 @@ async function viewPublished() {
     $("#pb").innerHTML = rows.length ? rows.map(({ p, h }) => {
       const st = h.map(x => { const ok = x.success ?? (x.status ? /success|complete|published/i.test(x.status) : null);
         const link = x.post_url || x.url; return `<span class="chip ${ok === true ? "ok" : ok === false ? "err" : ""}">${esc(PLAT_NAME[x.platform] || x.platform || "")} ${ok === false ? "échec" : ""}${link ? ` · <a href="${esc(link)}" target="_blank" rel="noopener">voir</a>` : ""}</span>`; }).join("");
-      return postRow(p, st + (p.request_id ? `<button class="btn" style="padding:4px 12px;font-size:12.5px" onclick="loadStats('${esc(p.request_id)}',this)">Stats</button>` : "")) + `<div id="st_${esc(p.request_id || "")}"></div>`;
-    }).join("") : `<div class="empty">${ic("send","xl")}<p>Encore rien de publié.</p></div>`;
+      return postRow(p, st + (p.request_id ? `<button class="btn sm" onclick="loadStats('${esc(p.request_id)}',this)">Stats</button>` : "")) + `<div id="st_${esc(p.request_id || "")}"></div>`;
+    }).join("") : emptyBox("send", "Encore rien de publié.");
   } catch (e) { $("#pb").innerHTML = `<div class="card">${esc(e.message)}</div>`; }
 }
 async function loadStats(rid, btn) {
@@ -281,18 +320,18 @@ function statsGrid(d) {
 /* ---------- Comptes ---------- */
 async function viewAccounts() {
   render(head("Comptes", "Les réseaux connectés pour chaque shop. Un shop = ses propres comptes + son propre dossier Drive.",
-    `<button class="btn" onclick="newShop()">${ic("plus")} Nouveau shop</button>`) + `<div id="ac"><div class="empty">Chargement…</div></div><div id="ns"></div>`);
+    `<button class="btn" onclick="newShop()">${ic("plus")} Nouveau shop</button>`) + `<div id="ac"><div class="skel" style="height:300px"></div></div><div id="ns"></div>`);
   try {
     const d = await api(`/api/shops/${S.shop.id}/accounts`);
     const soc = d.profile?.social_accounts || {};
     const connected = PLATS.filter(([k]) => soc[k]).map(([k]) => k);
-    $("#ac").innerHTML = `<div class="card"><h2>${esc(S.shop.name)}</h2>
+    $("#ac").innerHTML = `<div class="grid2"><div class="card"><div class="card-h"><span class="circle">${ic("shop")}</span><div><h2>${esc(S.shop.name)}</h2><span class="tiny muted">${connected.length} réseau(x) connecté(s)</span></div></div>
       ${PLATS.map(([k, n]) => { const a = soc[k]; const nm = a && typeof a === "object" ? (a.handle || a.username || a.display_name || a.name || "") : (typeof a === "string" ? a : "");
         return `<div class="net"><span class="row" style="gap:10px">${pdot(k)}<b>${n}</b> ${nm ? `<span class="muted">${esc(nm.startsWith("@") ? nm : "@" + nm)}</span>` : ""}</span>${a ? `<span class="chip ok">Connecté</span>` : `<span class="chip">Pas connecté</span>`}</div>`; }).join("")}
-      <div class="row" style="margin-top:14px"><button class="btn primary" onclick="connectNets(this)">${ic("link")} Connecter / gérer les réseaux</button></div>
+      <div class="row" style="margin-top:16px"><button class="btn primary wide" onclick="connectNets(this)">${ic("link")} Connecter / gérer les réseaux</button></div>
       <p class="tiny muted">Ouvre la page sécurisée d'Upload-Post : tu te connectes à chaque réseau là-bas (on ne voit jamais tes mots de passe).</p></div>
-      <div class="card"><h3>Stats des comptes</h3><div id="accStats"><button class="btn" onclick="accStats(${JSON.stringify(connected).replace(/"/g, "&quot;")})">Charger les stats</button></div></div>
-      <div class="card"><h3>Bios et photos de profil</h3><p class="muted" style="margin:0">Les réseaux ne laissent pas les outils externes changer la bio ou la photo de profil. Ça se fait dans chaque appli. Ici on gère tout le reste : créas, planning, publication, stats.</p></div>`;
+      <div><div class="card"><div class="card-h"><span class="circle">${ic("chart")}</span><h3>Stats des comptes</h3></div><div id="accStats"><button class="btn" onclick="accStats(${JSON.stringify(connected).replace(/"/g, "&quot;")})">Charger les stats</button></div></div>
+      <div class="card"><div class="card-h"><span class="circle">${ic("edit")}</span><h3>Bios et photos de profil</h3></div><p class="muted" style="margin:0">Les réseaux ne laissent pas les outils externes changer la bio ou la photo de profil : ça se fait dans chaque appli. Ici on gère tout le reste.</p></div></div></div>`;
   } catch (e) { $("#ac").innerHTML = `<div class="card">${esc(e.message)}</div>`; }
 }
 async function accStats(plats) {
@@ -309,7 +348,7 @@ async function connectNets(btn) {
   catch (e) { toast(e.message, true); } finally { btn.disabled = false; }
 }
 function newShop() {
-  $("#ns").innerHTML = `<div class="card"><h3>Nouveau shop</h3><p class="muted tiny">Crée un espace séparé : ses propres réseaux et son propre dossier dans le Drive. ${S.me.google_connected ? "" : "<b>Il faut d'abord connecter Google dans Réglages.</b>"}</p>
+  $("#ns").innerHTML = `<div class="card" style="margin-top:16px"><div class="card-h"><span class="circle">${ic("plus")}</span><h3>Nouveau shop</h3></div><p class="muted tiny">Crée un espace séparé : ses propres réseaux et son propre dossier dans le Drive. ${S.me.google_connected ? "" : "<b>Il faut d'abord connecter Google dans Réglages.</b>"}</p>
     <label for="nsn">Nom de la marque</label><input id="nsn" placeholder="Ex. Polark Paris"><div class="row" style="margin-top:12px"><button class="btn primary" id="nsGo">Créer</button></div></div>`;
   $("#nsGo").onclick = async () => { const b = $("#nsGo"); b.disabled = true;
     try { const d = await api("/api/shops", { method: "POST", json: { name: $("#nsn").value } }); S.me.shops = d.shops; setShop(d.shops[d.shops.length - 1].id); location.hash = "#comptes"; toast("Shop créé. Connecte ses réseaux."); }
@@ -320,7 +359,7 @@ function newShop() {
 async function viewSettings() {
   const m = S.me = await api("/api/me");
   render(head("Réglages", "Connexions et infos techniques.") + `
-    <div class="card"><h2>Import depuis le téléphone / PC</h2>
+    <div class="grid2"><div><div class="card"><div class="card-h"><span class="circle">${ic("google")}</span><h2>Import depuis le téléphone / PC</h2></div>
       ${m.google_connected ? `<p><span class="chip ok">Google connecté</span> Les imports vont dans le Drive.</p>` :
       `<p class="muted">Pour envoyer des fichiers dans le Drive depuis ce site, il faut relier un compte Google une fois. ${m.google_client ? "" : "D'abord, colle l'ID client et le secret Google (créés dans Google Cloud)."}</p>`}
       ${m.google_client ? `<a class="btn ${m.google_connected ? "" : "primary"}" href="/google/connect">${ic("google")} ${m.google_connected ? "Reconnecter Google" : "Connecter Google"}</a>` : ""}
@@ -332,11 +371,11 @@ async function viewSettings() {
       ${m.google_connected ? `<div class="row" style="margin-top:12px"><button class="btn ghost" onclick="newFolder(this)">Créer un nouveau dossier Drive pour ce shop</button></div>
         <p class="tiny muted">Seulement si l'import échoue sur le dossier actuel : un dossier créé par l'appli accepte toujours les imports.</p>` : ""}
     </div>
-    <div class="card"><h2>Mon code d'accès</h2><p class="muted">${m.has_code ? "Ton code perso est actif." : "Choisis un code facile à retenir pour te connecter (au lieu du long jeton)."} Chacun choisit le sien, il est enregistré chiffré.</p>
+    <div class="card"><div class="card-h"><span class="circle">${ic("clock")}</span><h2>Mon code d'accès</h2></div><p class="muted">${m.has_code ? "Ton code perso est actif." : "Choisis un code facile à retenir pour te connecter (au lieu du long jeton)."} Chacun choisit le sien, il est enregistré chiffré.</p>
       <label for="mc">Nouveau code</label><div class="row"><input id="mc" type="password" inputmode="text" autocomplete="new-password" style="flex:1;min-width:0"><button class="btn primary" id="mcGo">Enregistrer</button></div></div>
-    <div class="card"><h2>Claude</h2><p class="muted">Le même serveur est branché à Claude (connecteur « Nacrela Hub ») : tu peux aussi lui demander de publier, planifier ou sortir les stats.</p>
+    </div></div><div><div class="card"><div class="card-h"><span class="circle">${ic("sparkle")}</span><h2>Claude</h2></div><p class="muted">Le même serveur est branché à Claude (connecteur « Nacrela Hub ») : tu peux aussi lui demander de publier, planifier ou sortir les stats.</p>
       <p class="tiny">Adresse du connecteur : <code>${esc(m.mcp_url)}</code></p></div>
-    <div class="card"><h2>Journal</h2><div id="jr" class="tiny muted">Chargement…</div></div>`);
+    <div class="card"><div class="card-h"><span class="circle">${ic("chart")}</span><h2>Journal</h2></div><div id="jr" class="tiny muted">Chargement…</div></div></div></div>`);
   $("#mcGo").onclick = async () => { try { await api("/api/my-code", { method: "POST", json: { code: $("#mc").value } }); toast("Code enregistré ✓"); $("#mc").value = ""; } catch (e) { toast(e.message, true); } };
   $("#gSave").onclick = async () => { try { await api("/api/google/client", { method: "POST", json: { client_id: $("#gid").value, client_secret: $("#gsec").value } }); toast("Enregistré"); viewSettings(); } catch (e) { toast(e.message, true); } };
   try { const j = await api("/api/journal"); $("#jr").innerHTML = j.slice(0, 40).map(r => `<div>${fmtDate(r.ts)} · <b>${esc(r.who)}</b> · ${esc(r.action)}</div>`).join("") || "Vide."; } catch (e) { $("#jr").textContent = e.message; }

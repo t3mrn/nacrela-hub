@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#3A161C">
+<meta name="theme-color" content="#f5f1ee">
 <title>Nacrela Studio</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Inter:wght@400;500;600&display=swap">
@@ -13,16 +13,17 @@
 <body>
 <div class="app">
   <aside class="side">
-    <div class="logo"><span class="brand-mark sm">N</span><span>Nacrela <em>Studio</em></span></div>
-    <label class="shop-pick"><span class="tiny muted">Shop</span><select id="shop"></select></label>
+    <div class="logo"><span class="brand-mark sm">N</span><div>Nacrela Studio<small>Espace créas</small></div></div>
+    <div class="sect">Menu</div>
     <nav id="nav">
-      <a href="#bibliotheque" data-v="bibliotheque"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 9h16M9 5v4"/></svg><span>Bibliothèque</span></a>
-      <a href="#planning" data-v="planning"><svg viewBox="0 0 24 24"><path d="M5 6h14v13H5zM5 10h14M9 4v4M15 4v4"/></svg><span>Planning</span></a>
-      <a href="#publie" data-v="publie"><svg viewBox="0 0 24 24"><path d="M5 12l4 4 10-10"/></svg><span>Publié</span></a>
-      <a href="#comptes" data-v="comptes"><svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="3.5"/><path d="M5 20c1.5-4 12.5-4 14 0"/></svg><span>Comptes</span></a>
-      <a href="#reglages" data-v="reglages"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg><span>Réglages</span></a>
+      <a href="#bibliotheque" data-v="bibliotheque" aria-label="Bibliothèque"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg><span>Bibliothèque</span></a>
+      <a href="#planning" data-v="planning" aria-label="Planning"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><span>Planning</span><i class="badge" id="bPlan" hidden></i></a>
+      <a href="#publie" data-v="publie" aria-label="Publié"><svg class="ic" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2-7z"/></svg><span>Publié</span></a>
+      <a href="#comptes" data-v="comptes" aria-label="Comptes"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1.5-4 12.5-4 14 0"/></svg><span>Comptes</span></a>
+      <a href="#reglages" data-v="reglages" aria-label="Réglages"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Réglages</span></a>
     </nav>
-    <div class="who"><span id="who" class="muted tiny"></span><a href="/logout" class="tiny">Se déconnecter</a></div>
+    <div class="shop-pick"><label for="shop">Shop actif</label><select id="shop"></select>
+      <div class="who"><span class="avatar" id="av">?</span><div><div id="who" style="font-weight:600;font-size:14px"></div><a href="/logout">Se déconnecter</a></div></div></div>
   </aside>
   <main id="view" class="view" aria-live="polite"></main>
 </div>
@@ -36,6 +37,7 @@
   </section>
 </div>
 <div class="toast" id="toast" hidden></div>
+<div class="selbar" id="selbar" hidden><span id="selTxt"></span><button class="btn" onclick="openPublish([...S.sel])">Publier</button><button class="btn ghost" aria-label="Vider la sélection" onclick="clearSel()">✕</button></div>
 <script src="/static/app.js"></script>
 </body>
 </html>
