@@ -574,14 +574,26 @@ async function drawNotifs() {
   el.innerHTML = `${n.length ? `<div class="lk-top"><button onclick="openNotifs()">Tout voir</button></div>` : ""}
     <div class="nt-scroll ${n.length > 2 ? "more" : ""}" id="ntScroll">${n.length ? n.slice(0, 20).map(notifCard).join("")
       : `<div class="nt"><i class="nt-ic"><span>N</span></i><span class="nt-b"><span class="nt-t"><b>Tout est calme</b></span><span class="nt-x">Les ajouts, publications et plannings s'afficheront ici.</span></span></div>`}</div>
-    ${n.length > 2 ? `<div class="nt-dots">${n.slice(0, 20).map((_, i) => `<i class="${i === 0 ? "on" : ""}"></i>`).join("")}</div>` : ""}`;
-  const sc = $("#ntScroll"), dots = el.querySelectorAll(".nt-dots i");
-  if (sc && dots.length) sc.addEventListener("scroll", () => {
-    const cards = sc.querySelectorAll(".nt"); let k = 0;
-    cards.forEach((c, i) => { if (c.offsetTop - sc.offsetTop <= sc.scrollTop + 8) k = i; });
-    if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 4) k = cards.length - 1;
-    dots.forEach((d, i) => d.classList.toggle("on", i === k));
-  }, { passive: true });
+`;
+  dragScroll($("#ntScroll"));
+}
+/* glisser à la souris (clic maintenu) pour faire défiler, comme au doigt */
+function dragScroll(sc) {
+  if (!sc) return;
+  let st = null;
+  sc.addEventListener("pointerdown", e => { if (e.pointerType !== "mouse" || e.button !== 0) return; st = { y: e.clientY, top: sc.scrollTop, moved: false }; });
+  window.addEventListener("pointermove", e => {
+    if (!st) return;
+    const dy = e.clientY - st.y;
+    if (!st.moved && Math.abs(dy) > 4) { st.moved = true; sc.classList.add("dragging"); }
+    if (st.moved) { sc.scrollTop = st.top - dy; e.preventDefault(); }
+  });
+  window.addEventListener("pointerup", () => {
+    if (!st) return;
+    const moved = st.moved; st = null; sc.classList.remove("dragging");
+    if (moved) { sc.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); }, { capture: true, once: true }); }
+  });
+  sc.addEventListener("dragstart", e => e.preventDefault());
 }
 function openNotifs() {
   openSheet(`<h2 id="sheet-title">Notifications</h2><p class="muted" style="margin-top:0">Ce qui s'est passé récemment, pour toute l'équipe.</p>
