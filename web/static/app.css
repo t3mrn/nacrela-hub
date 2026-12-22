@@ -519,3 +519,4 @@ img.pdot.logo-youtube,img.pdot.logo-pinterest{box-shadow:0 0 0 1px var(--line),0
 .hrs span{color:#a59a97;font-weight:500}
 @media (max-width:759px){.cal-title{font-size:22px}.wk[style*="--n:7"] .dh{font-size:inherit;margin:4px 0;padding:8px 0 8px}.wk[style*="--n:7"] .dh span{font-size:9.5px;letter-spacing:.02em}.wk[style*="--n:7"] .dh b{width:28px;height:28px;font-size:15px}}
 .g-ic{width:20px;height:20px;display:block}.g-ic.sm{width:18px;height:18px;display:inline-block}
+.shop-big .sb{width:40px;height:40px;border-radius:12px;font-size:14px;box-shadow:0 4px 12px rgba(0,0,0,.12)}

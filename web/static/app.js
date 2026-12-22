@@ -623,19 +623,19 @@ function statsGrid(d) {
 
 /* ---------- Comptes ---------- */
 async function viewAccounts() {
-  render(head("Comptes", "Les réseaux connectés pour chaque shop. Un shop = ses propres comptes + son propre dossier Drive.",
+  render(head("Comptes", "",
     `<button class="btn" onclick="newShop()">${ic("plus")} Ajouter une boutique</button>`) + `<div id="ac"><div class="skel" style="height:300px"></div></div><div id="ns"></div>`);
   try {
     const d = await api(`/api/shops/${S.shop.id}/accounts`);
     const soc = d.profile?.social_accounts || {};
     const connected = PLATS.filter(([k]) => soc[k]).map(([k]) => k);
-    $("#ac").innerHTML = `<div class="grid2"><div class="card"><div class="card-h"><span class="circle">${ic("shop")}</span><div><h2>${esc(S.shop.name)}</h2><span class="tiny muted">${connected.length} réseau(x) connecté(s)</span></div></div>
+    $("#ac").innerHTML = `<div class="grid2"><div class="card"><div class="card-h"><span class="shop-big">${shopBadge(S.shop)}</span><div><h2>${esc(S.shop.name)}</h2><span class="tiny muted">${connected.length} réseau(x) connecté(s)</span></div></div>
       ${PLATS.map(([k, n]) => { const a = soc[k]; const nm = a && typeof a === "object" ? (a.handle || a.username || a.display_name || a.name || "") : (typeof a === "string" ? a : "");
         return `<div class="net"><span class="row" style="gap:10px">${pdot(k)}<b>${n}</b> ${nm ? `<span class="muted">${esc(nm.startsWith("@") ? nm : "@" + nm)}</span>` : ""}</span>${a ? `<span class="chip ok">Connecté</span>` : `<span class="chip">Pas connecté</span>`}</div>`; }).join("")}
       <div class="row" style="margin-top:16px"><button class="btn primary wide" onclick="connectNets(this)">${ic("link")} Connecter / gérer les réseaux</button></div>
       <p class="tiny muted">Ouvre la page sécurisée d'Upload-Post : tu te connectes à chaque réseau là-bas (on ne voit jamais tes mots de passe).</p></div>
       <div><div class="card"><div class="card-h"><span class="circle">${ic("chart")}</span><h3>Stats des comptes</h3></div><div id="accStats"><button class="btn" onclick="accStats(${JSON.stringify(connected).replace(/"/g, "&quot;")})">Charger les stats</button></div></div>
-      <div class="card"><div class="card-h"><span class="circle">${ic("edit")}</span><h3>Bios et photos de profil</h3></div><p class="muted" style="margin:0">Les réseaux ne laissent pas les outils externes changer la bio ou la photo de profil : ça se fait dans chaque appli. Ici on gère tout le reste.</p></div></div></div>`;
+      </div></div>`;
   } catch (e) { $("#ac").innerHTML = `<div class="card">${esc(e.message)}</div>`; }
 }
 async function accStats(plats) {
