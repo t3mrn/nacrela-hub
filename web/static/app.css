@@ -220,7 +220,7 @@ details summary{cursor:pointer;color:var(--ink2);font-size:13.5px;font-weight:50
 .mi-ic{width:28px;height:28px;display:grid;place-items:center;color:var(--ink2)}
 .mi-ic .ic{width:17px;height:17px}
 .mi.user{cursor:default}.mi.user:hover{background:none}
-.mi.user .avatar{width:28px;height:28px;border-radius:8px;font-size:11px;background:#F5C518;color:#3a2c00}
+.mi.user .avatar{width:30px;height:30px;border-radius:9px;font-size:11px;background:#F5C518;color:#3a2c00}
 .mi.user b{display:block;font-size:14px}.mi.user small{display:block;color:var(--muted);font-size:12px}
 
 html{-webkit-tap-highlight-color:transparent;scroll-behavior:auto}
@@ -595,3 +595,13 @@ input[type=checkbox]:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(20,18,
 .lib-t{align-items:center}
 .lib-t h3{line-height:1}
 .lib-n{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 8px;line-height:1;font-size:12.5px;font-variant-numeric:tabular-nums;transform:translateY(1px)}
+/* menu compte : items espacés, plus aéré */
+.menu{padding:8px;display:flex;flex-direction:column;gap:3px;min-width:250px}
+.menu hr{margin:5px 6px;width:auto}
+.mi{min-height:44px;padding:7px 10px;transition:background .15s,transform .12s}
+.mi:active{transform:scale(.98)}
+.mi.cur{background:none}
+.mi.cur>.ic{color:#34c759;width:18px;height:18px;stroke-width:2.6}
+.mi-ic,.mi .sb,.mi .avatar{flex:none;width:30px;height:30px}
+.mi-ic{border-radius:9px;background:var(--soft)}
+.mi.user{padding-top:6px;padding-bottom:6px}

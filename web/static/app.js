@@ -70,24 +70,36 @@ function softRefresh() {
   clearTimeout(_soft);
   _soft = setTimeout(() => { if (!$("#sheet").hidden || document.activeElement?.matches("input,textarea,select") && document.activeElement.id !== "q") { S.pending = true; return; } S.pending = false; const y = scrollY; S.soft = true; S.view(); setTimeout(() => { scrollTo(0, y); S.soft = false; }, 30); }, 150);
 }
-/* temps réel : toutes les 8 s (onglet visible), on relit les créas, le journal et le planning ;
-   si quelque chose a changé (ajout, suppression, publication par l'autre), la page se met à jour toute seule */
-const LIVE = p => /^\/api\/shops\/\d+\/files|^\/api\/journal|^\/api\/scheduled/.test(p);
-let _live = false;
-async function livePoll() {
-  if (_live || document.visibilityState !== "visible") return;
-  _live = true;
-  try {
-    const rt = S.rt; let changed = false;
-    for (const [path, c] of [...CACHE.entries()]) {
-      if (!LIVE(path) || INFLIGHT.has(path)) continue;
-      try { const d = await fetchGet(path); if (JSON.stringify(d) !== c.s) changed = true; } catch {}
-    }
-    if (changed && rt === S.rt) { softRefresh(); refreshCounts(); }
-  } finally { _live = false; }
+/* ---- temps réel : une seule connexion "long-poll" par onglet, le serveur répond dès qu'il y a du nouveau ---- */
+const LIVE = p => /^\/api\/shops\/\d+\/files|^\/api\/journal|^\/api\/scheduled|^\/api\/history/.test(p);
+const LV = { v: 0, on: false, fail: 0 };
+async function liveSync() {
+  const rt = S.rt; let changed = false;
+  const paths = [...CACHE.keys()].filter(p => LIVE(p) && !INFLIGHT.has(p));
+  await Promise.all(paths.map(async p => { try { const c = CACHE.get(p); const d = await fetchGet(p); if (!c || JSON.stringify(d) !== c.s) changed = true; } catch {} }));
+  if (changed && rt === S.rt) { softRefresh(); refreshCounts(); }
 }
-setInterval(livePoll, 8000);
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") livePoll(); });
+async function liveLoop() {
+  if (LV.on) return; LV.on = true;
+  while (document.visibilityState === "visible") {
+    try {
+      const t0 = Date.now(), ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 35000);
+      const r = await fetch("/api/live?v=" + LV.v, { headers: { "X-NH": "1" }, signal: ctl.signal, cache: "no-store" });
+      clearTimeout(to);
+      if (r.status === 401) { location.reload(); break; }
+      if (!r.ok) throw new Error(r.status);
+      const { v } = await r.json(); LV.fail = 0;
+      const same = v === LV.v;
+      if (LV.v && !same) await liveSync();
+      LV.v = v;
+      if (same && Date.now() - t0 < 1000) await new Promise(r => setTimeout(r, 3000)); /* garde-fou anti-boucle */
+    } catch { LV.fail++; await new Promise(r => setTimeout(r, Math.min(30000, 1500 * 2 ** Math.min(LV.fail, 5)))); }
+  }
+  LV.on = false;
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { liveSync(); liveLoop(); } });
+window.addEventListener("online", () => { LV.fail = 0; liveSync(); liveLoop(); });
+setTimeout(liveLoop, 1500);
 function reload() { CACHE.clear(); S.view(); refreshCounts(); }
 /* si le serveur redémarre (mise à jour), on réessaie quelques secondes au lieu d'afficher une erreur */
 async function rawApi(path, opt = {}, tries = 0) {

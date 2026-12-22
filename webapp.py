@@ -71,6 +71,118 @@ def _session_who(req: Request) -> str | None:
     return r["who"]
 
 
+# ---------------- cache partagé + temps réel ----------------
+# Toutes les sessions partagent le même cache : 10 onglets ouverts = toujours 1 seul appel à Drive / Upload-Post.
+_C: dict = {}                       # clé -> (expire, valeur)
+_CL: dict = defaultdict(asyncio.Lock)
+
+
+async def cached(key, ttl: float, fn):
+    hit = _C.get(key)
+    if hit and hit[0] > time.monotonic():
+        return hit[1]
+    async with _CL[key]:            # une seule requête en vol par clé (pas d'avalanche)
+        hit = _C.get(key)
+        if hit and hit[0] > time.monotonic():
+            return hit[1]
+        val = await fn()
+        _C[key] = (time.monotonic() + ttl, val)
+        if len(_C) > 500:
+            now_ = time.monotonic()
+            for k in [k for k, v in _C.items() if v[0] < now_]:
+                _C.pop(k, None)
+        return val
+
+
+class Live:
+    v = 1
+    sig: dict = {}
+    cond: asyncio.Condition | None = None
+    task: asyncio.Task | None = None
+    seen = 0.0                      # dernier client en écoute
+    waiters = 0
+
+    @classmethod
+    async def bump(cls):
+        cls.v += 1
+        async with cls.cond:
+            cls.cond.notify_all()
+
+    @classmethod
+    def ensure(cls):
+        if cls.cond is None:
+            cls.cond = asyncio.Condition()
+        if cls.task is None or cls.task.done():
+            cls.task = asyncio.create_task(cls.watch())
+
+    @classmethod
+    async def check(cls, name, key, ttl, fn, sigf):
+        try:
+            _C.pop(key, None)
+            val = await cached(key, ttl, fn)
+            sig = sigf(val)
+        except Exception:
+            return False
+        old = cls.sig.get(name)
+        cls.sig[name] = sig
+        return old is not None and old != sig
+
+    @classmethod
+    async def watch(cls):
+        """Surveille Drive / planning / journal tant qu'au moins un onglet est ouvert, puis s'endort."""
+        tick = 0
+        while time.monotonic() - cls.seen < 90:
+            changed = False
+            # journal local (instantané, ne coûte rien) : toute action du site OU de Claude passe par là
+            try:
+                with core.db() as c:
+                    j = c.execute("select max(ts), count(*) from journal").fetchone()
+                j = (j[0], j[1])
+            except Exception:
+                j = None
+            if cls.sig.get("journal") is not None and j != cls.sig["journal"]:
+                _C.clear()          # une action a eu lieu : on jette le cache pour tout relire à jour
+                changed = True
+            cls.sig["journal"] = j
+            if tick % 4 == 0:       # Drive toutes les ~8 s (fichiers ajoutés directement dans le Drive)
+                for sh in core.shops():
+                    if await cls.check(f"drive{sh['id']}", ("files", sh["id"], sh["folder_id"], ""), 6,
+                                       lambda sh=sh: _files_payload(sh, sh["folder_id"], ""),
+                                       lambda d: tuple((f["id"], f.get("name"), f.get("modifiedTime"), bool(f.get("thumbnailLink"))) for f in d["files"])):
+                        changed = True
+            if tick % 10 == 0:      # planning Upload-Post toutes les ~20 s (posts partis, statuts)
+                if await cls.check("sched", ("scheduled",), 15, _scheduled_payload,
+                                   lambda d: json.dumps(d, sort_keys=True, default=str)):
+                    changed = True
+            if changed:
+                await cls.bump()
+            tick += 1
+            await asyncio.sleep(2)
+        cls.sig.clear()
+
+
+async def live(req: Request):
+    """Long-poll : répond dès qu'il y a du nouveau (ou au bout de 25 s). Très léger, aucune requête externe."""
+    Live.ensure()
+    Live.seen = time.monotonic()
+    try:
+        v = int(req.query_params.get("v", 0))
+    except ValueError:
+        v = 0
+    if v != Live.v or Live.waiters > 40:
+        return JSONResponse({"v": Live.v}, headers={"Cache-Control": "no-store"})
+    Live.waiters += 1
+    try:
+        async with Live.cond:
+            await asyncio.wait_for(Live.cond.wait_for(lambda: Live.v != v), timeout=25)
+    except asyncio.TimeoutError:
+        pass
+    finally:
+        Live.waiters -= 1
+        Live.seen = time.monotonic()
+    return JSONResponse({"v": Live.v}, headers={"Cache-Control": "no-store"})
+
+
 def guard(fn):
     async def wrapped(req: Request):
         who = _session_who(req)
@@ -82,7 +194,12 @@ def guard(fn):
         if not core.CONFIGURED:
             return JSONResponse({"error": "serveur pas encore configuré"}, status_code=503)
         try:
-            return await fn(req)
+            res = await fn(req)
+            if req.method != "GET":   # une modif : cache vidé + tout le monde prévenu tout de suite
+                _C.clear()
+                if Live.cond is not None:
+                    await Live.bump()
+            return res
         except Exception as e:  # show the reason in the UI instead of a blank 500
             core.log("web_error", {"path": req.url.path, "error": str(e)})
             return JSONResponse({"error": str(e)[:500]}, status_code=500)
@@ -164,11 +281,7 @@ async def me(req: Request):
     })
 
 
-@guard
-async def files(req: Request):
-    shop = core.shop(_sid(req))
-    folder = req.query_params.get("folder") or shop["folder_id"]
-    q = req.query_params.get("q", "")
+async def _files_payload(shop, folder, q):
     items = await run_in_threadpool(core.list_folder, folder, q)
     path = []
     if folder != shop["folder_id"]:  # breadcrumb back to the shop root (max 6 levels)
@@ -180,7 +293,15 @@ async def files(req: Request):
             if not m.get("parents") or m["parents"][0] == shop["folder_id"]:
                 break
             cur = m["parents"][0]
-    return JSONResponse({"folder": folder, "root": shop["folder_id"], "path": path, "files": items})
+    return {"folder": folder, "root": shop["folder_id"], "path": path, "files": items}
+
+
+@guard
+async def files(req: Request):
+    shop = core.shop(_sid(req))
+    folder = req.query_params.get("folder") or shop["folder_id"]
+    q = req.query_params.get("q", "")[:100]
+    return JSONResponse(await cached(("files", shop["id"], folder, q), 6, lambda: _files_payload(shop, folder, q)))
 
 
 @guard
@@ -295,10 +416,14 @@ def _local_posts(limit=200):
         return [dict(r) for r in c.execute("select * from posts order by id desc limit ?", (limit,))]
 
 
+async def _scheduled_payload():
+    res = await run_in_threadpool(core.up.list_scheduled)
+    return {"upload_post": res, "local": _local_posts()}
+
+
 @guard
 async def scheduled(req: Request):
-    res = await run_in_threadpool(core.up.list_scheduled)
-    return JSONResponse({"upload_post": res, "local": _local_posts()})
+    return JSONResponse(await cached(("scheduled",), 15, _scheduled_payload))
 
 
 @guard
@@ -311,9 +436,11 @@ async def cancel_scheduled(req: Request):
 
 @guard
 async def history(req: Request):
-    page = int(req.query_params.get("page", 1))
-    res = await run_in_threadpool(core.up.get_history, page, 50)
-    return JSONResponse({"upload_post": res, "local": _local_posts()})
+    page = max(1, min(50, int(req.query_params.get("page", 1))))
+
+    async def get():
+        return {"upload_post": await run_in_threadpool(core.up.get_history, page, 50), "local": _local_posts()}
+    return JSONResponse(await cached(("history", page), 30, get))
 
 
 @guard
@@ -325,7 +452,7 @@ async def post_stats(req: Request):
 @guard
 async def accounts(req: Request):
     shop = core.shop(_sid(req))
-    res = await run_in_threadpool(core.up.list_users)
+    res = await cached(("users",), 60, lambda: run_in_threadpool(core.up.list_users))
     prof = next((p for p in res.get("profiles", []) if p.get("username") == shop["up_user"]), None)
     return JSONResponse({"shop": shop, "profile": prof, "plan": res.get("plan"), "limit": res.get("limit")})
 
@@ -409,9 +536,10 @@ async def set_my_name(req: Request):
 
 @guard
 async def journal(req: Request):
-    with core.db() as c:
-        rows = c.execute("select ts,who,action,detail from journal order by ts desc limit 100").fetchall()
-    return JSONResponse([dict(r) for r in rows])
+    async def get():
+        with core.db() as c:
+            return [dict(r) for r in c.execute("select ts,who,action,detail from journal order by ts desc limit 100").fetchall()]
+    return JSONResponse(await cached(("journal",), 3, get))
 
 
 @guard
@@ -515,6 +643,7 @@ routes = [
     Route("/api/history", history),
     Route("/api/post-stats/{rid}", post_stats),
     Route("/api/journal", journal),
+    Route("/api/live", guard(live)),
     Route("/api/my-code", set_my_code, methods=["POST"]),
     Route("/api/my-name", set_my_name, methods=["POST"]),
     Route("/api/google/client", google_client, methods=["POST"]),
