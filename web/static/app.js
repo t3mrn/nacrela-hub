@@ -595,7 +595,19 @@ async function drawNotifs() {
       : `<div class="nt"><i class="nt-ic"><span>N</span></i><span class="nt-b"><span class="nt-t"><b>Tout est calme</b></span><span class="nt-x">Les ajouts, publications et plannings s'afficheront ici.</span></span></div>`}</div>
 `;
   dragScroll($("#ntScroll"));
+  fitNotifs();
 }
+/* la liste montre seulement des notifs entières (pas de bout de carte qui dépasse) */
+function fitNotifs() {
+  const sc = $("#ntScroll"), box = $("#heroNotif"); if (!sc || !box) return;
+  sc.style.height = ""; sc.style.flex = "";
+  const card = sc.querySelector(".nt"); if (!card) return;
+  const gap = 8, ch = card.offsetHeight, top = box.querySelector(".lk-top")?.offsetHeight || 0;
+  const avail = innerWidth < 760 ? 2 * ch + gap : box.clientHeight - top - 2;
+  const n = Math.max(1, Math.floor((avail + gap) / (ch + gap)));
+  sc.style.flex = "none"; sc.style.height = (n * ch + (n - 1) * gap + 4) + "px";
+}
+addEventListener("resize", () => requestAnimationFrame(fitNotifs));
 /* glisser à la souris (clic maintenu) pour faire défiler, comme au doigt */
 function dragScroll(sc) {
   if (!sc) return;
