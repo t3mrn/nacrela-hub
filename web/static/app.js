@@ -68,8 +68,26 @@ function fetchGet(path) {
 let _soft;
 function softRefresh() {
   clearTimeout(_soft);
-  _soft = setTimeout(() => { if (!$("#sheet").hidden || document.activeElement?.matches("input,textarea,select") && document.activeElement.id !== "q") return; const y = scrollY; S.soft = true; S.view(); setTimeout(() => { scrollTo(0, y); S.soft = false; }, 30); }, 150);
+  _soft = setTimeout(() => { if (!$("#sheet").hidden || document.activeElement?.matches("input,textarea,select") && document.activeElement.id !== "q") { S.pending = true; return; } S.pending = false; const y = scrollY; S.soft = true; S.view(); setTimeout(() => { scrollTo(0, y); S.soft = false; }, 30); }, 150);
 }
+/* temps réel : toutes les 8 s (onglet visible), on relit les créas, le journal et le planning ;
+   si quelque chose a changé (ajout, suppression, publication par l'autre), la page se met à jour toute seule */
+const LIVE = p => /^\/api\/shops\/\d+\/files|^\/api\/journal|^\/api\/scheduled/.test(p);
+let _live = false;
+async function livePoll() {
+  if (_live || document.visibilityState !== "visible") return;
+  _live = true;
+  try {
+    const rt = S.rt; let changed = false;
+    for (const [path, c] of [...CACHE.entries()]) {
+      if (!LIVE(path) || INFLIGHT.has(path)) continue;
+      try { const d = await fetchGet(path); if (JSON.stringify(d) !== c.s) changed = true; } catch {}
+    }
+    if (changed && rt === S.rt) { softRefresh(); refreshCounts(); }
+  } finally { _live = false; }
+}
+setInterval(livePoll, 8000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") livePoll(); });
 function reload() { CACHE.clear(); S.view(); refreshCounts(); }
 async function rawApi(path, opt = {}) {
   const o = { headers: { "X-NH": "1" }, ...opt };
@@ -265,7 +283,7 @@ async function uploadFiles(list) {
 window.addEventListener("dragover", e => { if ([...(e.dataTransfer?.types || [])].includes("Files")) { e.preventDefault(); $("#drop")?.classList.add("over"); } });
 window.addEventListener("drop", e => { if (e.dataTransfer?.files?.length) { e.preventDefault(); $("#drop")?.classList.remove("over"); if ($("#drop")) uploadFiles(e.dataTransfer.files); } });
 function openSheet(html) { $("#sheet-body").innerHTML = html; $("#sheet").hidden = false; document.body.style.overflow = "hidden"; }
-function closeSheet() { $("#sheet").hidden = true; document.body.style.overflow = ""; $("#sheet-body").innerHTML = ""; }
+function closeSheet() { $("#sheet").hidden = true; document.body.style.overflow = ""; $("#sheet-body").innerHTML = ""; if (S.pending) softRefresh(); }
 function openFile(id) {
   const f = S.files.find(x => x.id === id); if (!f) return;
   const media = isVideo(f) ? `<video src="/api/media/${esc(id)}" controls playsinline preload="metadata"></video>`
