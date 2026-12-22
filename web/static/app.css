@@ -545,3 +545,22 @@ img.pdot.logo-youtube,img.pdot.logo-pinterest{box-shadow:0 0 0 1px var(--line),0
 @keyframes thpulse{from{background-color:#f3eef0}to{background-color:#e9e3e6}}
 
 .steps{margin:6px 0 12px;padding-left:20px;font-size:13px;line-height:1.55;color:var(--ink2)}.steps li{margin:3px 0}
+
+/* ---- cases à cocher style iOS, animées ---- */
+input[type=checkbox]{-webkit-appearance:none;appearance:none;width:20px!important;height:20px!important;min-width:0;padding:0!important;box-sizing:border-box;margin:0;flex:none;border-radius:7px;border:1.6px solid #d3cbd0;background:#fff center/0 no-repeat;cursor:pointer;
+  transition:background-color .22s cubic-bezier(.2,.8,.2,1),border-color .22s,background-size .28s cubic-bezier(.34,1.7,.5,1),box-shadow .2s,transform .15s}
+input[type=checkbox]:checked{background-color:var(--ink);border-color:var(--ink);background-size:13px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E")}
+input[type=checkbox]:active{transform:scale(.86)}
+input[type=checkbox]:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(20,18,20,.18)}
+.cf input{width:20px;height:20px}
+.cf{transition:background-color .2s,box-shadow .2s,transform .15s}
+.cf:active{transform:scale(.98)}
+@media (hover:hover){.cf:hover{background:#efe9ec}}
+.cf .pdot,.cf span,.cf em{transition:opacity .25s,filter .25s}
+.cf:has(input:not(:checked)) .pdot{opacity:.4;filter:grayscale(1)}
+.cf:has(input:not(:checked)) span,.cf:has(input:not(:checked)) em{opacity:.45}
+.cf.pop input{animation:ckpop .42s cubic-bezier(.34,1.6,.5,1)}
+.cf.pop .pdot{animation:ckpop .42s .04s cubic-bezier(.34,1.6,.5,1)}
+@keyframes ckpop{0%{transform:scale(.7)}55%{transform:scale(1.15)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){input[type=checkbox],.cf,.cf *{transition:none!important;animation:none!important}}
