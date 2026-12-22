@@ -206,6 +206,14 @@ def do_publish(shop_row: dict, file_ids: list[str], platforms: list[str], captio
     names = [file_meta(f)["name"] for f in file_ids]
     paths = [download(f) for f in file_ids]
     kw = {"async_upload": True}
+    titles = dict(titles or {})
+    if "youtube" in platforms:  # YouTube : toujours en Short (vidéo verticale + #Shorts dans le titre)
+        yt = (titles.get("youtube") or caption or names[0].rsplit(".", 1)[0]).strip()
+        if "#shorts" not in yt.lower():
+            yt = (yt[:91].rstrip() + " #Shorts").strip()
+        titles["youtube"] = yt[:100]
+        if youtube_description and "#shorts" not in youtube_description.lower():
+            youtube_description += "\n#Shorts"
     for k, v in (titles or {}).items():
         if v:
             kw[f"{k}_title"] = v
