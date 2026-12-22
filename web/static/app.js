@@ -461,16 +461,20 @@ async function cancelJob(jid, btn) {
 }
 
 /* mini planning de la semaine dans la carte de la bibliothèque */
+S.hero = { day: new Date(), week: 0 };
 function drawHeroWeek() {
   const el = $("#heroWeek"); if (!el) return;
-  const ws = startOfWeek(new Date()), today = new Date(), ev = S.events || [];
-  const next = ev.find(e => e.when >= today);
-  el.innerHTML = `<div class="hw-h"><b>Cette semaine</b><a href="#planning">Planning ${ic("arrow")}</a></div>
+  const today = new Date(), ws = addDays(startOfWeek(today), S.hero.week * 7), ev = visibleEvents(), sel = S.hero.day;
+  const dayEv = ev.filter(e => sameDay(e.when, sel));
+  const label = sameDay(sel, today) ? "Aujourd'hui" : sel.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "short" });
+  el.innerHTML = `<div class="hw-h"><span class="hw-nav"><button aria-label="Semaine précédente" onclick="heroWeek(-1)">${ic("left")}</button><b>${S.hero.week === 0 ? "Cette semaine" : ws.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " – " + addDays(ws, 6).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</b><button aria-label="Semaine suivante" onclick="heroWeek(1)">${ic("right")}</button></span><a href="#planning" onclick="S.cal.day=new Date(${sel.getTime()});S.cal.mode='week'">Planning ${ic("arrow")}</a></div>
     <div class="hw-days">${[...Array(7)].map((_, i) => { const d = addDays(ws, i), n = ev.filter(e => sameDay(e.when, d)).length;
-      return `<a href="#planning" onclick="S.cal.day=new Date(${d.getTime()});S.cal.mode='day'" class="hw-d ${sameDay(d, today) ? "today" : ""} ${d < today && !sameDay(d, today) ? "past" : ""}"><span>${DAYS[i][0]}</span><b>${d.getDate()}</b>${n ? `<i>${n}</i>` : "<i class='z'></i>"}</a>`; }).join("")}</div>
-    <div class="hw-next">${next ? `${ic("clock")}<span><b>${esc(next.title)}</b><small>${next.when.toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit" })} · ${next.plats.slice(0, 3).map(pdot).join("")}</small></span>` : `${ic("calendar")}<span><b>Rien de programmé</b><small>Choisis une créa pour la planifier</small></span>`}</div>`;
+      return `<button class="hw-d ${sameDay(d, sel) ? "sel" : ""} ${sameDay(d, today) ? "today" : ""} ${d < today && !sameDay(d, today) ? "past" : ""}" onclick="heroPick(${d.getTime()})"><span>${DAYS[i][0]}</span><b>${d.getDate()}</b><i class="${n ? "" : "z"}">${n || ""}</i></button>`; }).join("")}</div>
+    <div class="hw-list">${dayEv.length ? dayEv.slice(0, 3).map(e => `<button class="hw-next" onclick="openEvent('${esc(e.id)}')">${e.files[0] ? `<i class="hw-th" style="background-image:url('/api/thumb/${esc(e.files[0])}')"></i>` : ic("clock")}<span><b>${esc(e.title)}</b><small>${hm(e.when)} · ${e.plats.slice(0, 4).map(pdot).join("")}</small></span>${ic("right")}</button>`).join("") + (dayEv.length > 3 ? `<a class="hw-more" href="#planning" onclick="S.cal.day=new Date(${sel.getTime()});S.cal.mode='day'">+${dayEv.length - 3} autres</a>` : "")
+      : `<a class="hw-next" href="#planning" onclick="S.cal.day=new Date(${sel.getTime()});S.cal.mode='day'">${ic("calendar")}<span><b>Rien de programmé</b><small>${label} · ouvrir le planning</small></span>${ic("right")}</a>`}</div>`;
 }
-
+function heroPick(t) { S.hero.day = new Date(t); drawHeroWeek(); }
+function heroWeek(n) { S.hero.week += n; const ws = addDays(startOfWeek(new Date()), S.hero.week * 7); S.hero.day = S.hero.week === 0 ? new Date() : ws; drawHeroWeek(); }
 /* ---------- Publié ---------- */
 async function viewPublished() {
   render(head("Publié", "Historique des envois sur les réseaux, avec les stats quand les réseaux les donnent.", `<button class="btn icon" onclick="reload()" aria-label="Actualiser">${ic("refresh")}</button>`) + `<div id="pb" class="list">${'<div class="skel" style="height:92px"></div>'.repeat(3)}</div>`);
