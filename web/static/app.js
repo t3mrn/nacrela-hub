@@ -524,18 +524,30 @@ function buildNotifs(journal, files) {
 }
 function notifCard(n, i = 0) {
   const icon = n.icon && !n.icon.startsWith("#") ? pdot(n.icon) : `<i class="nt-ic" ${n.icon ? `style="background:${n.icon}"` : ""}><span>N</span></i>`;
-  return `<a class="nt" href="${n.go}" style="--i:${i}">${icon}<span class="nt-b"><span class="nt-t"><b>${esc(n.title)}</b><em>${ago(n.ts)}</em></span><span class="nt-x">${esc(n.text)}</span></span>${n.thumb ? `<i class="nt-th" style="background-image:url('/api/thumb/${esc(n.thumb)}')"></i>` : ""}</a>`;
+  return `<a class="nt" href="${n.go}" style="--i:${i}">${icon}<span class="nt-b"><span class="nt-t"><b>${esc(n.title)}</b><em data-ts="${esc(n.ts)}">${ago(n.ts)}</em></span><span class="nt-x">${esc(n.text)}</span></span>${n.thumb ? `<i class="nt-th" style="background-image:url('/api/thumb/${esc(n.thumb)}')"></i>` : ""}</a>`;
 }
+function lockTime() {
+  const d = new Date();
+  return { t: d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }), d: (x => x[0].toUpperCase() + x.slice(1))(d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })) };
+}
+setInterval(() => { const t = $("#lkTime"), d = $("#lkDate"); if (t) { const l = lockTime(); t.textContent = l.t; d.textContent = l.d; } document.querySelectorAll(".nt-t em[data-ts]").forEach(e => e.textContent = ago(e.dataset.ts)); }, 15000);
 async function drawNotifs() {
   const el = $("#heroNotif"); if (!el) return;
   let j = []; try { j = await api("/api/journal"); } catch {}
   S.notifs = buildNotifs(j, S.files);
   if (!$("#heroNotif")) return;
-  const n = S.notifs;
-  el.innerHTML = `<div class="nt-h"><b>Notifications</b>${n.length ? `<button onclick="openNotifs()">Tout voir</button>` : ""}</div>` +
-    (n.length ? `<div class="nt-stack ${n.length > 1 ? "multi" : ""}" onclick="if(!event.target.closest('.open'))this.classList.toggle('open')">${n.slice(0, 3).map(notifCard).join("")}</div>`
-      : `<div class="nt-stack"><div class="nt"><i class="nt-ic"><span>N</span></i><span class="nt-b"><span class="nt-t"><b>Tout est calme</b></span><span class="nt-x">Les ajouts, publications et plannings s'afficheront ici.</span></span></div></div>`);
-  el.querySelectorAll(".nt-stack.multi:not(.open) .nt").forEach(a => a.addEventListener("click", ev => { const st = a.closest(".nt-stack"); if (!st.classList.contains("open")) { ev.preventDefault(); st.classList.add("open"); } }));
+  const n = S.notifs, l = lockTime();
+  el.innerHTML = `<div class="lk"><span class="lk-d"><span id="lkDate">${l.d}</span>${n.length ? `<button onclick="openNotifs()">Tout voir</button>` : ""}</span><span class="lk-t" id="lkTime">${l.t}</span></div>
+    <div class="nt-scroll ${n.length > 2 ? "more" : ""}" id="ntScroll">${n.length ? n.slice(0, 20).map(notifCard).join("")
+      : `<div class="nt"><i class="nt-ic"><span>N</span></i><span class="nt-b"><span class="nt-t"><b>Tout est calme</b></span><span class="nt-x">Les ajouts, publications et plannings s'afficheront ici.</span></span></div>`}</div>
+    ${n.length > 2 ? `<div class="nt-dots">${n.slice(0, 20).map((_, i) => `<i class="${i === 0 ? "on" : ""}"></i>`).join("")}</div>` : ""}`;
+  const sc = $("#ntScroll"), dots = el.querySelectorAll(".nt-dots i");
+  if (sc && dots.length) sc.addEventListener("scroll", () => {
+    const cards = sc.querySelectorAll(".nt"); let k = 0;
+    cards.forEach((c, i) => { if (c.offsetTop - sc.offsetTop <= sc.scrollTop + 8) k = i; });
+    if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 4) k = cards.length - 1;
+    dots.forEach((d, i) => d.classList.toggle("on", i === k));
+  }, { passive: true });
 }
 function openNotifs() {
   openSheet(`<h2 id="sheet-title">Notifications</h2><p class="muted" style="margin-top:0">Ce qui s'est passé récemment, pour toute l'équipe.</p>
