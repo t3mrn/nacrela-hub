@@ -450,14 +450,14 @@ function drawMain() {
     </div><h2 class="cal-title">${title}</h2>${S.evErr ? `<p class="err">${esc(S.evErr)}</p>` : ""}${body}`;
   const wb = $("#wkb");
   if (wb) {
-    const minH = Math.max(12, (wb.clientHeight - 6) / 24);
+    const minH = Math.max(12, (wb.clientHeight - 26) / 24);
     if ((S.cal.H || 64) < minH) { S.cal.H = minH; $("#wk").style.setProperty("--H", minH + "px"); }
     wb.scrollTop = keep ?? Math.max(0, (S.cal._first - 1) * (S.cal.H || 64)); bindZoom(wb);
   }
 }
 /* zoom fluide : Ctrl + molette, pincement du pavé tactile, ou pincement à deux doigts */
 function setZoom(wb, newH, anchorY) {
-  const H = S.cal.H || 64, minH = Math.max(12, (wb.clientHeight - 6) / 24); newH = Math.max(minH, Math.min(220, newH));
+  const H = S.cal.H || 64, minH = Math.max(12, (wb.clientHeight - 26) / 24); newH = Math.max(minH, Math.min(220, newH));
   if (Math.abs(newH - H) < .1) return;
   const t = (wb.scrollTop + anchorY) / H;
   S.cal.H = newH;
