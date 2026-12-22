@@ -438,9 +438,8 @@ function drawMain() {
     const nowTag = days.some(d => sameDay(d, now)) ? `<span class="now-tag" style="--t:${pos(now)}">${hm(now)}</span>` : "";
     body = `<div class="wk ${H < 46 ? "compact" : ""}" id="wk" style="--n:${days.length};--H:${H}px">
       <div class="wk-h"><span class="tz">Paris</span>${days.map(d => `<button class="dh ${sameDay(d, today) ? "today" : ""}" onclick="pickDay(${d.getTime()},'day')">${d.toLocaleDateString("fr-FR", { weekday: mode === "day" ? "long" : "short" }).replace(".", "")} <b>${d.getDate()}</b></button>`).join("")}</div>
-      <div class="wk-b" id="wkb"><div class="hrs">${[...Array(24)].map((_, i) => `<span>${String(i).padStart(2, "0")}:00</span>`).join("")}${nowTag}</div>
-        <div class="cols">${cols}</div>${evs.length ? "" : `<div class="wk-empty">Rien de programmé ${mode === "week" ? "cette semaine" : "ce jour-là"} · <a href="#bibliotheque">Programmer une créa</a></div>`}</div></div>
-      <div class="zoom-hint">${ic("search")} Ctrl + molette (ou pincer) pour zoomer</div>`;
+      <div class="wk-b" id="wkb" title="Ctrl + molette pour zoomer"><div class="hrs">${[...Array(24)].map((_, i) => `<span>${String(i).padStart(2, "0")}:00</span>`).join("")}${nowTag}</div>
+        <div class="cols">${cols}</div></div></div>`;
     S.cal._first = evs.length ? Math.min(...evs.map(e => e.when.getHours() + e.when.getMinutes() / 60)) : (days.some(d => sameDay(d, now)) ? now.getHours() : 8);
   }
   $("#calMain").innerHTML = `<div class="cal-top">
