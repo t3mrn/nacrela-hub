@@ -409,7 +409,7 @@ function drawMain() {
   const c = S.cal, mode = c.mode, base = c.day, keep = $("#wkb")?.scrollTop ?? null;
   let title, body;
   if (mode === "month") {
-    title = base.toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+    title = `<b>${base.toLocaleDateString("fr-FR", { month: "long" })}</b> ${base.getFullYear()}`;
     const first = startOfWeek(new Date(base.getFullYear(), base.getMonth(), 1)), today = new Date();
     let cells = "";
     for (let i = 0; i < 42; i++) {
@@ -420,7 +420,11 @@ function drawMain() {
     body = `<div class="mgrid">${DAYS.map(x => `<span class="mh">${x}</span>`).join("")}${cells}</div>`;
   } else {
     const days = mode === "week" ? [...Array(7)].map((_, i) => addDays(startOfWeek(base), i)) : [new Date(base.getFullYear(), base.getMonth(), base.getDate())];
-    title = mode === "week" ? `${days[0].getDate()} – ${days[6].toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}` : base.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+    const mName = d => d.toLocaleDateString("fr-FR", { month: "long" });
+    const wn = (d => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const dn = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - dn); const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y0) / 864e5 + 1) / 7); })(days[0]);
+    title = mode === "week"
+      ? `<b>${days[0].getMonth() === days[6].getMonth() ? mName(days[0]) : mName(days[0]).slice(0, 4) + ". – " + mName(days[6]).slice(0, 4) + "."}</b> ${days[6].getFullYear()}<span>Semaine ${wn} · ${days[0].getDate()} – ${days[6].getDate()}</span>`
+      : `<b>${base.toLocaleDateString("fr-FR", { weekday: "long" })}</b> ${base.toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}<span>${base.getFullYear()}</span>`;
     const evs = visibleEvents().filter(e => days.some(d => sameDay(d, e.when)));
     const now = new Date(), today = new Date(), H = S.cal.H || 64;
     const pos = d => (d.getHours() + d.getMinutes() / 60).toFixed(3);
@@ -437,7 +441,7 @@ function drawMain() {
     }).join("");
     const nowTag = days.some(d => sameDay(d, now)) ? `<span class="now-tag" style="--t:${pos(now)}">${hm(now)}</span>` : "";
     body = `<div class="wk ${H < 46 ? "compact" : ""}" id="wk" style="--n:${days.length};--H:${H}px">
-      <div class="wk-h"><span class="tz">Paris</span>${days.map(d => `<button class="dh ${sameDay(d, today) ? "today" : ""}" onclick="pickDay(${d.getTime()},'day')">${d.toLocaleDateString("fr-FR", { weekday: mode === "day" ? "long" : "short" }).replace(".", "")} <b>${d.getDate()}</b></button>`).join("")}</div>
+      <div class="wk-h"><span class="tz">UTC+1</span>${days.map(d => `<button class="dh ${sameDay(d, today) ? "today" : ""} ${d.getDay() % 6 === 0 ? "we" : ""} ${d < today && !sameDay(d, today) ? "past" : ""}" onclick="pickDay(${d.getTime()},'day')"><span>${d.toLocaleDateString("fr-FR", { weekday: mode === "day" ? "long" : "short" }).replace(".", "")}</span><b>${d.getDate()}</b>${evs.some(e => sameDay(e.when, d)) ? "<i></i>" : ""}</button>`).join("")}</div>
       <div class="wk-b" id="wkb" title="Ctrl + molette pour zoomer"><div class="hrs">${[...Array(24)].map((_, i) => `<span>${String(i).padStart(2, "0")}:00</span>`).join("")}${nowTag}</div>
         <div class="cols">${cols}</div></div></div>`;
     S.cal._first = evs.length ? Math.min(...evs.map(e => e.when.getHours() + e.when.getMinutes() / 60)) : (days.some(d => sameDay(d, now)) ? now.getHours() : 8);
