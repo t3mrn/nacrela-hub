@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Met à jour Nacrela Hub (serveur MCP + site studio) : curl -fsSL <SRC>/update.sh | sudo bash
 set -euo pipefail
-SRC=https://raw.githubusercontent.com/t3mrn/nacrela-hub/main
+SRC=${SRC:-https://raw.githubusercontent.com/t3mrn/nacrela-hub/main}
 H=/opt/nacrela-hub
 STUDIO=${STUDIO:-studio.nacrelastudio.com}
 mkdir -p $H/web/static
