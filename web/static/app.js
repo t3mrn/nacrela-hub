@@ -216,7 +216,7 @@ async function viewLibrary() {
        <a class="kpi" href="#planning"><span class="stack" id="sPlan"></span><span class="circle">${ic("calendar")}</span><b id="kPlan">${S.planned ?? "–"}</b><span>Planifiées</span></a>
        <a class="kpi" href="#comptes"><span class="stack" id="sNet"></span><span class="circle">${ic("link")}</span><b id="kNet">–</b><span>Réseaux connectés</span></a>
      </div>
-     <div class="lib-h"><div class="lib-t"><h3>Créas</h3><span class="lib-n" id="cnt"></span></div>
+     <div class="lib-h"><div class="lib-t"><h3>Créatives</h3><span class="lib-n" id="cnt"></span></div>
        <label class="btn primary up-btn" id="drop"><input type="file" class="fileIn" multiple accept="video/*,image/*" hidden>${ic("upload")}<span class="d-desk">Ajouter des vidéos</span><span class="d-mob">Ajouter</span></label></div>
      <div class="crumbs" id="crumbs"></div><div id="upState"></div>
      <div id="lib"><div class="grid">${'<div class="skel" style="aspect-ratio:9/14"></div>'.repeat(4)}</div></div>`);
