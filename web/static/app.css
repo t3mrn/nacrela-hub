@@ -524,3 +524,4 @@ img.pdot.logo-youtube,img.pdot.logo-pinterest{box-shadow:0 0 0 1px var(--line),0
 .ev{top:min(calc(var(--t) * var(--H)), calc(24 * var(--H) - clamp(30px,calc(var(--H) * .92),130px)))}
 .nt-scroll{cursor:grab;user-select:none;-webkit-user-select:none}.nt-scroll.dragging{cursor:grabbing;scroll-snap-type:none}.nt-scroll.dragging .nt{pointer-events:none}.nt-dots{display:none}
 .badge{font-style:normal;line-height:1;display:inline-flex;align-items:center;justify-content:center;padding:0 6px;font-variant-numeric:tabular-nums}
+.hw-d i{min-width:16px;padding:0 3px;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;justify-content:center;line-height:1}

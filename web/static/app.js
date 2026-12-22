@@ -110,7 +110,7 @@ async function refreshCounts() {
     S.plannedIds = d.local.filter(p => ids.has(String(p.job_id))).flatMap(p => { try { return JSON.parse(p.file_ids); } catch { return []; } }).slice(0, 3);
   } catch { S.planned = null; S.plannedIds = []; }
   drawStack("sPlan", (S.plannedIds || []).map(thumbDot), S.planned);
-  const b = $("#bPlan"); if (b) { b.hidden = !S.planned; b.textContent = S.planned || ""; }
+  const b = $("#bPlan"); if (b) { b.hidden = !S.planned; b.textContent = S.planned > 9 ? "+9" : (S.planned || ""); }
   const k = $("#kPlan"); if (k) k.textContent = S.planned ?? "–";
 }
 const SB_COL = ["#E0428F", "#F5C518", "#4F7CF7", "#2FB57A", "#8E5CF0", "#F0783C"];
@@ -513,7 +513,7 @@ function drawHeroWeek() {
   const label = sameDay(sel, today) ? "Aujourd'hui" : sel.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "short" });
   el.innerHTML = `<div class="hw-h"><span class="hw-nav"><button aria-label="Semaine précédente" onclick="heroWeek(-1)">${ic("left")}</button><b>${S.hero.week === 0 ? "Cette semaine" : ws.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " – " + addDays(ws, 6).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</b><button aria-label="Semaine suivante" onclick="heroWeek(1)">${ic("right")}</button></span><a href="#planning" onclick="S.cal.day=new Date(${sel.getTime()});S.cal.mode='week'">Planning ${ic("arrow")}</a></div>
     <div class="hw-days">${[...Array(7)].map((_, i) => { const d = addDays(ws, i), n = ev.filter(e => sameDay(e.when, d)).length;
-      return `<button class="hw-d ${sameDay(d, sel) ? "sel" : ""} ${sameDay(d, today) ? "today" : ""} ${d < today && !sameDay(d, today) ? "past" : ""}" onclick="heroPick(${d.getTime()})"><span>${DAYS[i][0]}</span><b>${d.getDate()}</b><i class="${n ? "" : "z"}">${n || ""}</i></button>`; }).join("")}</div>
+      return `<button class="hw-d ${sameDay(d, sel) ? "sel" : ""} ${sameDay(d, today) ? "today" : ""} ${d < today && !sameDay(d, today) ? "past" : ""}" onclick="heroPick(${d.getTime()})"><span>${DAYS[i][0]}</span><b>${d.getDate()}</b><i class="${n ? "" : "z"}">${n > 9 ? "+9" : (n || "")}</i></button>`; }).join("")}</div>
     <div class="hw-list">${dayEv.length ? dayEv.slice(0, 3).map(e => `<button class="hw-next" onclick="openEvent('${esc(e.id)}')">${e.files[0] ? `<i class="hw-th" style="background-image:url('/api/thumb/${esc(e.files[0])}')"></i>` : ic("clock")}<span><b>${esc(e.title)}</b><small>${hm(e.when)} · ${e.plats.slice(0, 4).map(pdot).join("")}</small></span>${ic("right")}</button>`).join("") + (dayEv.length > 3 ? `<a class="hw-more" href="#planning" onclick="S.cal.day=new Date(${sel.getTime()});S.cal.mode='day'">+${dayEv.length - 3} autres</a>` : "")
       : `<a class="hw-next" href="#planning" onclick="S.cal.day=new Date(${sel.getTime()});S.cal.mode='day'">${ic("calendar")}<span><b>Rien de programmé</b><small>${label} · ouvrir le planning</small></span>${ic("right")}</a>`}</div>`;
 }
