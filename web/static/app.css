@@ -453,3 +453,9 @@ img.pdot.logo-youtube,img.pdot.logo-pinterest{box-shadow:0 0 0 1px var(--line),0
 @media (max-width:759px){.lk-t{font-size:56px}}
 .lk-top{display:flex;justify-content:flex-end}
 .lk-top button{border:0;background:rgba(255,255,255,.55);color:var(--ink2);border-radius:99px;padding:3px 10px;font:600 11.5px var(--sans);cursor:pointer}
+/* barre du bas (téléphone) : bien centrée, opaque */
+@media (max-width:759px){
+  .side{left:0;right:0;margin:0 auto;transform:none;width:max-content;max-width:calc(100vw - 24px);height:auto;align-items:center;justify-content:center;padding:6px;gap:0;background:#fff;border:1px solid rgba(20,18,20,.06);border-radius:999px;overflow:hidden;isolation:isolate;box-shadow:0 10px 30px rgba(40,20,25,.18),0 1px 3px rgba(0,0,0,.06)}
+  #nav{margin:0;align-items:center}
+  #nav a{flex:none}
+}
