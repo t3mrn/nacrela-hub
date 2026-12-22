@@ -300,30 +300,41 @@ const dropOv = () => $("#dropOv") || document.body.appendChild(Object.assign(doc
 window.addEventListener("dragover", e => { if ($("#drop") && [...(e.dataTransfer?.types || [])].includes("Files")) { e.preventDefault(); dropOv().classList.add("on"); } });
 window.addEventListener("dragleave", e => { if (!e.relatedTarget) $("#dropOv")?.classList.remove("on"); });
 window.addEventListener("drop", e => { $("#dropOv")?.classList.remove("on"); if (e.dataTransfer?.files?.length) { e.preventDefault(); if ($("#drop")) uploadFiles(e.dataTransfer.files); } });
-function openSheet(html) { $("#sheet-body").innerHTML = html; $("#sheet").hidden = false; document.body.style.overflow = "hidden"; }
+function openSheet(html, cls = "") { $(".sheet-card").className = "sheet-card " + cls; $("#sheet-body").innerHTML = html; $("#sheet").hidden = false; document.body.style.overflow = "hidden"; }
 function closeSheet() { $("#sheet").hidden = true; document.body.style.overflow = ""; $("#sheet-body").innerHTML = ""; if (S.pending) softRefresh(); }
 function openFile(id) {
   const f = S.files.find(x => x.id === id); if (!f) return;
-  const media = isVideo(f) ? `<video src="/api/media/${esc(id)}" controls playsinline preload="metadata"></video>`
-    : isImage(f) ? `<img class="pv" src="/api/media/${esc(id)}" alt="${esc(f.name)}">` : "";
-  openSheet(`<h2 id="sheet-title" style="padding-right:30px;word-break:break-word">${esc(f.name)}</h2>${media}
-    <p class="tiny muted">${fmtSize(f.size)} · ajouté ${fmtDate(f.createdTime)} par <b>${esc(addedBy(f))}</b></p>
-    <div class="row" style="margin-top:12px">
-      <button class="btn primary" onclick="openPublish(['${esc(id)}'])">${ic("send")} Publier / planifier</button>
-      <button class="btn" onclick="toggleSel('${esc(id)}');closeSheet()">${ic(S.sel.has(id) ? "x" : "plus")} ${S.sel.has(id) ? "Retirer" : "Sélectionner"}</button>
-      <button class="btn icon" aria-label="Renommer" onclick="renameFile('${esc(id)}')">${ic("edit")}</button>
-      <button class="btn icon danger" aria-label="Supprimer" title="Supprimer" onclick="deleteFile('${esc(id)}',this)">${ic("trash")}</button>
-      ${f.webViewLink ? `<a class="btn icon" aria-label="Ouvrir dans Drive" href="${esc(f.webViewLink)}" target="_blank" rel="noopener">${ic("ext")}</a>` : ""}
-    </div>
-    <div id="renameBox"></div>`);
+  const dur = f.videoMediaMetadata?.durationMillis ? Math.round(f.videoMediaMetadata.durationMillis / 1000) : 0;
+  const media = isVideo(f) ? `<video src="/api/media/${esc(id)}" ${f.thumbnailLink ? `poster="/api/thumb/${esc(id)}"` : ""} controls playsinline preload="metadata"></video>`
+    : isImage(f) ? `<img src="/api/media/${esc(id)}" alt="${esc(f.name)}">` : `<div class="fx-none">${ic("image", "lg")}</div>`;
+  const by = addedBy(f), d = f.createdTime ? new Date(f.createdTime) : null;
+  const row = (icon, label, act, extra = "") => `<button class="fx-row ${extra}" onclick="${act}"><span class="fx-ri">${ic(icon)}</span><span>${label}</span>${extra.includes("danger") ? "" : ic("right")}</button>`;
+  openSheet(`<div class="fx">
+    <div class="fx-media">${media}</div>
+    <div class="fx-side">
+      <h2 id="sheet-title" class="fx-t">${esc(f.name.replace(/\.[a-z0-9]{2,4}$/i, ""))}</h2>
+      <div class="fx-meta">
+        <span>${ic(isVideo(f) ? "video" : "image")}${isVideo(f) ? "Vidéo" + (dur ? ` · ${dur >= 60 ? Math.floor(dur / 60) + " min " + String(dur % 60).padStart(2, "0") : dur + " s"}` : "") : "Photo"}</span>
+        <span>${fmtSize(f.size)}</span>
+        ${d ? `<span>${d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" })} · ${hm(d)}</span>` : ""}
+      </div>
+      <div class="fx-by"><span class="avatar">${esc(initials(by))}</span><span>Ajoutée par <b>${esc(by)}</b></span></div>
+      <button class="btn primary fx-go" onclick="openPublish(['${esc(id)}'])">${ic("send")} Publier ou planifier</button>
+      <div class="fx-list">
+        ${row(S.sel.has(id) ? "x" : "plus", S.sel.has(id) ? "Retirer de la sélection" : "Ajouter à la sélection", `toggleSel('${esc(id)}');closeSheet()`)}
+        ${row("edit", "Renommer", `renameFile('${esc(id)}')`)}
+        ${f.webViewLink ? `<a class="fx-row" href="${esc(f.webViewLink)}" target="_blank" rel="noopener"><span class="fx-ri">${ic("ext")}</span><span>Ouvrir dans Google Drive</span>${ic("right")}</a>` : ""}
+        ${row("trash", "Supprimer", `deleteFile('${esc(id)}',this)`, "danger")}
+      </div>
+      <div id="renameBox"></div>
+    </div></div>`, "wide");
 }
-const PEOPLE = { "tqouuoff@gmail.com": "Téo", "j.lelay2507@gmail.com": "Jules", "nacrelastudio@gmail.com": "Nacrela Studio" };
 function addedBy(f) {
   const w = f.appProperties?.nh_who || S.upBy?.[f.name]; if (w) return WHO_NAME(w);
   const o = f.owners?.[0]; return (o && (PEOPLE[o.emailAddress] || o.displayName)) || "inconnu";
 }
 async function deleteFile(id, btn) {
-  if (btn.dataset.ok !== "1") { btn.dataset.ok = "1"; btn.classList.remove("icon"); btn.innerHTML = `${ic("trash")} Supprimer du Drive ?`; return; }
+  if (btn.dataset.ok !== "1") { btn.dataset.ok = "1"; btn.classList.remove("icon"); btn.classList.add("armed"); btn.innerHTML = btn.classList.contains("fx-row") ? `<span class="fx-ri">${ic("trash")}</span><span>Toucher encore pour supprimer du Drive</span>` : `${ic("trash")} Supprimer du Drive ?`; setTimeout(() => { if (btn.isConnected && btn.dataset.ok === "1" && !btn.disabled) { btn.dataset.ok = ""; btn.classList.remove("armed"); if (btn.classList.contains("fx-row")) btn.innerHTML = `<span class="fx-ri">${ic("trash")}</span><span>Supprimer</span>`; } }, 4000); return; }
   btn.disabled = true;
   try {
     const r = await api(`/api/files/${id}/delete`, { method: "POST", json: { shop_id: S.shop.id, folder: S.folder || "" } });
@@ -333,7 +344,9 @@ async function deleteFile(id, btn) {
 }
 function renameFile(id) {
   const f = S.files.find(x => x.id === id);
-  $("#renameBox").innerHTML = `<label for="rn">Nouveau nom</label><div class="row"><input id="rn" value="${esc(f.name)}" style="flex:1"><button class="btn primary" id="rnGo">Enregistrer</button></div>`;
+  $("#renameBox").innerHTML = `<div class="fx-rn"><input id="rn" value="${esc(f.name)}" aria-label="Nouveau nom"><button class="btn primary sm" id="rnGo">OK</button></div>`;
+  const rn = $("#rn"); rn.focus(); const dot = f.name.lastIndexOf("."); rn.setSelectionRange(0, dot > 0 ? dot : f.name.length);
+  rn.onkeydown = e => { if (e.key === "Enter") $("#rnGo").click(); };
   $("#rnGo").onclick = async () => { try { await api(`/api/files/${id}/rename`, { method: "POST", json: { name: $("#rn").value } }); toast("Renommé"); closeSheet(); viewLibrary(); } catch (e) { toast(e.message, true); } };
 }
 
