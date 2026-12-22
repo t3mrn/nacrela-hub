@@ -159,7 +159,8 @@ async def me(req: Request):
         "who": core.WHO.get(), "shops": core.shops(), "timezone": core.TZ_DEFAULT,
         "google_client": bool(core.oauth_client()), "google_connected": core.google_ok(), "names": _names(), "google_email": _google_email(),
         "sa_email": core.SA_EMAIL, "redirect_uri": f"https://{core.STUDIO_DOMAIN}/google/callback",
-        "mcp_url": f"https://{core.DOMAIN}/mcp", "has_code": core.WHO.get() in _codes(),
+        "mcp_url": f"https://{core.DOMAIN}/mcp",
+        "mcp_personal": f"https://{core.DOMAIN}/mcp?token={core.TOKENS.get(core.WHO.get(), '')}", "has_code": core.WHO.get() in _codes(),
     })
 
 

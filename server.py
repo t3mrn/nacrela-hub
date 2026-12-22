@@ -19,7 +19,16 @@ mcp = FastMCP(
         "Plusieurs shops possibles : shops() les liste, shop_id=0 = le premier (Nacrela Studio). "
         "Avant de publier ou planifier, toujours récapituler (fichier, réseaux, texte, heure) et "
         "attendre un oui explicite de l'utilisateur. Heures en Europe/Berlin par défaut. "
-        "Interface web privée : https://" + core.STUDIO_DOMAIN),
+        "Interface web privée : https://" + core.STUDIO_DOMAIN + ". "
+        "CONTEXTE : Nacrela Studio vend un stylo vernis à ongles (marché allemand, nacrelastudio.com, Shopify). "
+        "Deux associés utilisent ce serveur : Téo (id teo) et Jules (id pote) ; chacun a son propre jeton, "
+        "les actions sont journalisées à son nom (outil journal). Les vidéos sont dans le dossier Google Drive partagé "
+        "« Nacrela Créas » ; ce qu'on ajoute ou supprime sur le site ou ici apparaît chez l'autre en quelques secondes. "
+        "Le serveur tourne sur un VPS Hostinger (Ubuntu) ; ces outils sont la seule porte d'accès voulue : "
+        "pas d'accès shell, pas de mots de passe. Workflow type : drive_list pour voir les créas, best_times pour "
+        "l'horaire, récap + oui, publish (ou planification), puis post_status / history / post_stats pour suivre. "
+        "YouTube : seulement des Shorts (vidéo verticale, 3 min max), pas de #shorts dans le titre. "
+        "Réponds en français, court."),
     stateless_http=True,
     json_response=True,
     transport_security=TransportSecuritySettings(
