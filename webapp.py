@@ -93,6 +93,9 @@ async def cached(key, ttl: float, fn):
             now_ = time.monotonic()
             for k in [k for k, v in _C.items() if v[0] < now_]:
                 _C.pop(k, None)
+                lk = _CL.get(k)
+                if lk is not None and not lk.locked():
+                    _CL.pop(k, None)
         return val
 
 
@@ -134,6 +137,7 @@ class Live:
         """Surveille Drive / planning / journal tant qu'au moins un onglet est ouvert, puis s'endort."""
         tick = 0
         while time.monotonic() - cls.seen < 90:
+          try:
             changed = False
             # journal local (instantané, ne coûte rien) : toute action du site OU de Claude passe par là
             try:
@@ -156,20 +160,22 @@ class Live:
                 if await cls.check("sched", ("scheduled",), 15, _scheduled_payload,
                                    lambda d: json.dumps(d, sort_keys=True, default=str)):
                     changed = True
-            if tick % 5 == 0:       # commandes Shopify toutes les ~10 s (nouvelle commande, payée, expédiée, archivée)
+            if tick % 6 == 0:       # commandes Shopify toutes les ~12 s, requête légère (sans images)
                 for sh in core.shops():
                     if not shopify.conf(sh["id"]):
                         continue
-                    if await cls.check(f"orders{sh['id']}", ("orders", sh["id"], "", None), 8,
-                                       lambda sid=sh["id"]: shopify.orders(sid, "", None),
-                                       lambda d: tuple((o["id"], o["payment"], o["fulfillment"], o["closed"], o["cancelled"]) for o in d["orders"])):
-                        for k in [k for k in _C if k and k[0] in ("orders", "inv")]:
+                    if await cls.check(f"orders{sh['id']}", ("osig", sh["id"]), 10,
+                                       lambda sid=sh["id"]: shopify.signature(sid), lambda d: d):
+                        for k in [k for k in list(_C) if k and k[0] in ("orders", "inv")]:
                             _C.pop(k, None)
                         changed = True
             if changed:
                 await cls.bump()
             tick += 1
             await asyncio.sleep(2)
+          except Exception as e:     # une erreur ponctuelle ne doit jamais arrêter la surveillance
+            print("live_error", str(e)[:200], flush=True)
+            await asyncio.sleep(5)
         cls.sig.clear()
 
 
@@ -539,7 +545,7 @@ async def shopify_connect(req: Request):
 @guard
 async def shopify_orders(req: Request):
     sid = _sid(req)
-    q, after = req.query_params.get("q", ""), req.query_params.get("after") or None
+    q, after = req.query_params.get("q", "")[:200], (req.query_params.get("after") or "")[:400] or None
     try:
         return JSONResponse(await cached(("orders", sid, q, after), 30, lambda: shopify.orders(sid, q, after)))
     except ValueError as e:

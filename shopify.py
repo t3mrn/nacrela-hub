@@ -3,9 +3,11 @@
 Les identifiants sont collés par l'utilisateur dans Réglages et rangés dans secrets/shopify.json
 (jamais renvoyés au navigateur). Le jeton d'accès (valide ~24 h) est redemandé tout seul.
 """
+import asyncio
 import json
 import re
 import time
+from collections import defaultdict
 
 import httpx
 
@@ -14,6 +16,20 @@ import core
 FILE = core.SECRETS / "shopify.json"
 API = "2026-10"
 _tok: dict = {}  # shop_id -> (token, expires_at)
+_tok_lock: dict = defaultdict(asyncio.Lock)   # un seul échange de jeton à la fois par boutique
+_sem = asyncio.Semaphore(4)                   # 4 requêtes Shopify max en même temps (pas de rafale)
+_down: dict = {}                              # shop_id -> pause jusqu'à (après erreurs répétées)
+_fails: dict = defaultdict(int)
+_http: httpx.AsyncClient | None = None
+
+
+def _client() -> httpx.AsyncClient:
+    """Un seul client HTTP réutilisé (connexions gardées ouvertes = plus rapide, moins de charge)."""
+    global _http
+    if _http is None or _http.is_closed:
+        _http = httpx.AsyncClient(timeout=httpx.Timeout(20, connect=8),
+                                  limits=httpx.Limits(max_connections=10, max_keepalive_connections=5))
+    return _http
 
 
 def _all() -> dict:
@@ -49,34 +65,64 @@ async def _token(shop_id: int, c: dict | None = None, force=False) -> str:
     t = _tok.get(shop_id)
     if t and not force and t[1] > time.time() + 300:
         return t[0]
-    async with httpx.AsyncClient(timeout=20) as h:
-        r = await h.post(f"https://{c['domain']}/admin/oauth/access_token", data={
+    async with _tok_lock[shop_id]:
+        t = _tok.get(shop_id)
+        if t and not force and t[1] > time.time() + 300:
+            return t[0]
+        r = await _client().post(f"https://{c['domain']}/admin/oauth/access_token", data={
             "grant_type": "client_credentials", "client_id": c["client_id"], "client_secret": c["client_secret"]})
-    if r.status_code >= 300:
-        try:
-            why = r.json()
-            why = why.get("error_description") or why.get("error") or why.get("errors") or why
-        except Exception:
-            why = r.text[:200]
-        raise ValueError(f"Shopify refuse la connexion ({r.status_code}) : {why}")
-    d = r.json()
-    _tok[shop_id] = (d["access_token"], time.time() + int(d.get("expires_in", 86399)))
-    return d["access_token"]
+        if r.status_code >= 300:
+            try:
+                why = r.json()
+                why = why.get("error_description") or why.get("error") or why.get("errors") or why
+            except Exception:
+                why = r.text[:200]
+            raise ValueError(f"Shopify refuse la connexion ({r.status_code}) : {why}")
+        d = r.json()
+        _tok[shop_id] = (d["access_token"], time.time() + int(d.get("expires_in", 86399)))
+        return d["access_token"]
 
 
 async def gql(shop_id: int, query: str, variables: dict | None = None, c: dict | None = None) -> dict:
+    """Appel GraphQL avec sécurités : file d'attente, 3 essais, pause si Shopify sature, coupe-circuit."""
     c = c or conf(shop_id)
-    tok = await _token(shop_id, c)
-    async with httpx.AsyncClient(timeout=30) as h:
-        r = await h.post(f"https://{c['domain']}/admin/api/{API}/graphql.json",
-                         headers={"X-Shopify-Access-Token": tok}, json={"query": query, "variables": variables or {}})
-    if r.status_code == 401:
-        _tok.pop(shop_id, None)
-        raise ValueError("Jeton Shopify refusé, réessaie")
-    d = r.json()
-    if d.get("errors"):
-        raise ValueError("Shopify : " + str(d["errors"])[:300])
-    return d["data"]
+    if not c:
+        raise ValueError("Boutique Shopify pas connectée (Réglages)")
+    if _down.get(shop_id, 0) > time.time():
+        raise ValueError("Shopify ne répond pas, nouvel essai dans quelques secondes")
+    last = None
+    for attempt in range(3):
+        try:
+            tok = await _token(shop_id, c, force=attempt > 0 and isinstance(last, PermissionError))
+            async with _sem:
+                r = await _client().post(f"https://{c['domain']}/admin/api/{API}/graphql.json",
+                                         headers={"X-Shopify-Access-Token": tok}, json={"query": query, "variables": variables or {}})
+            if r.status_code == 401:
+                _tok.pop(shop_id, None)
+                last = PermissionError("jeton expiré")
+                continue
+            if r.status_code == 429 or r.status_code >= 500:
+                last = ValueError(f"Shopify occupé ({r.status_code})")
+                await asyncio.sleep(float(r.headers.get("Retry-After", 1 + attempt * 2)))
+                continue
+            d = r.json()
+            errs = d.get("errors") or []
+            if any((e.get("extensions") or {}).get("code") == "THROTTLED" for e in errs if isinstance(e, dict)):
+                last = ValueError("Shopify limite les requêtes")
+                await asyncio.sleep(2 + attempt * 2)
+                continue
+            if errs:
+                raise ValueError("Shopify : " + str(errs)[:300])
+            _fails[shop_id] = 0
+            return d["data"]
+        except (httpx.TimeoutException, httpx.TransportError) as e:
+            last = ValueError("Shopify ne répond pas (réseau)")
+            await asyncio.sleep(1 + attempt)
+    _fails[shop_id] += 1
+    if _fails[shop_id] >= 3:            # 3 échecs d'affilée : on laisse Shopify tranquille 60 s
+        _down[shop_id] = time.time() + 60
+        _fails[shop_id] = 0
+    raise last if isinstance(last, ValueError) else ValueError("Shopify : jeton refusé")
 
 
 async def connect(shop_id: int, domain: str, client_id: str, client_secret: str) -> dict:
@@ -139,8 +185,19 @@ async def orders(shop_id: int, q: str = "", after: str | None = None, n: int = 5
     return {"orders": [_order(x) for x in o["nodes"]], "next": o["pageInfo"]["endCursor"] if o["pageInfo"]["hasNextPage"] else None}
 
 
+SIG_Q = "{ orders(first:20, sortKey:UPDATED_AT, reverse:true){ nodes{ id updatedAt displayFinancialStatus displayFulfillmentStatus closed cancelledAt } } }"
+
+
+async def signature(shop_id: int) -> tuple:
+    """Requête légère (20 commandes, pas d'images) pour savoir si quelque chose a bougé."""
+    d = await gql(shop_id, SIG_Q)
+    return tuple((o["id"], o["updatedAt"], o["displayFinancialStatus"], o["displayFulfillmentStatus"], o["closed"], bool(o["cancelledAt"]))
+                 for o in d["orders"]["nodes"])
+
+
 async def orders_by_numbers(shop_id: int, nums: list[int]) -> list[dict]:
     """Commandes par numéro (#1002…#1066) : recherche par paquets de 40 noms."""
+    nums = nums[:400]                    # garde-fou : une facture ne couvre jamais plus de 400 commandes
     out = []
     for i in range(0, len(nums), 40):
         chunk = nums[i:i + 40]

@@ -834,3 +834,10 @@ a.sh-kpi{transition:transform .15s,box-shadow .15s}a.sh-kpi:hover{transform:tran
   .sh-tr{grid-template-columns:1fr auto}.sh-tr>.sh-chev{display:none}
   .sh-kpi b{font-size:21px}
 }
+/* fluidité */
+.sh-group{content-visibility:auto;contain-intrinsic-size:auto 400px}
+.sh-row.fresh{animation:shFresh 2.4s ease-out}
+@keyframes shFresh{0%{background:#fde6dd}100%{background:transparent}}
+.sh-row,.sh-tr,.home-inv-r{-webkit-tap-highlight-color:transparent}
+.sh-th img{background:var(--soft)}
+@media(prefers-reduced-motion:reduce){.sh-row.fresh{animation:none}a.sh-kpi:hover{transform:none}}

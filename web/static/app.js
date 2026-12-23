@@ -856,11 +856,11 @@ function orderBadges(o) {
 }
 function orderThumb(o) {
   const im = o.items.filter(i => i.img); const n = o.items.length;
-  return `<span class="sh-th ${n > 1 ? "stk" : ""}">${im[0] ? `<img src="${esc(im[0].img)}" alt="" loading="lazy">` : ic("image")}</span>`;
+  return `<span class="sh-th ${n > 1 ? "stk" : ""}">${im[0] ? `<img src="${esc(im[0].img)}" alt="" loading="lazy" decoding="async" width="52" height="52">` : ic("image")}</span>`;
 }
 function orderRow(o) {
   const t = new Date(o.created).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-  return `<button class="sh-row" onclick='openOrder(${JSON.stringify(o.id)})'>${orderThumb(o)}
+  return `<button class="sh-row${S.fresh?.has(o.id) ? " fresh" : ""}" onclick='openOrder(${JSON.stringify(o.id)})'>${orderThumb(o)}
     <span class="sh-mid"><span class="sh-top"><b class="sh-name">${esc(o.name)}</b>${o.note ? `<span class="sh-note" title="Note">${ic("edit")}</span>` : ""}<b class="sh-amt">${eur(o.total, o.currency)}</b></span>
       <span class="sh-badges">${orderBadges(o)}</span>
       <span class="sh-meta">${[esc(o.customer || "—"), t, `${o.qty} article${o.qty > 1 ? "s" : ""}`, esc(o.shipping || "")].filter(Boolean).join('<i></i>')}</span></span><span class="sh-chev">${ic("right")}</span></button>`;
@@ -892,31 +892,49 @@ async function viewOrders() {
   const st = (S.me.shopify || {})[S.shop.id];
   if (!st?.connected) { render(head("Commandes", "Relie d'abord la boutique Shopify.") + `<div class="card"><p class="muted">Aucune boutique Shopify reliée à ${esc(S.shop.name)}.</p><a class="btn primary" href="#reglages">Connecter Shopify</a></div>`); return; }
   S.otab ??= 0;
-  render(`<div class="shp">${head("Commandes", "")}
-    <div class="sh-tabs" role="tablist">${OTABS.map((t, i) => `<button role="tab" class="${i === S.otab ? "on" : ""}" onclick="S.otab=${i};viewOrders()">${t[0]}</button>`).join("")}</div>
-    <div class="sh-search">${ic("search")}<input id="oq" type="search" placeholder="Rechercher par n°, client, e-mail…" autocomplete="off" value="${esc(S.oq || "")}"></div>
-    <div class="sh-list ios" id="ol">${'<div class="skel" style="height:86px;margin:8px 0"></div>'.repeat(6)}</div><div id="omore" class="sh-more"></div></div>`);
-  const rt = S.rt; let t;
-  const load = async (after) => {
-    const q = [S.oq || "", OTABS[S.otab][1]].filter(Boolean).join(" ");
+  const key = `${S.shop.id}|${S.otab}|${S.oq || ""}`;
+  const q = [S.oq || "", OTABS[S.otab][1]].filter(Boolean).join(" ");
+  const url = after => `/api/shops/${S.shop.id}/orders?q=${encodeURIComponent(q)}${after ? "&after=" + encodeURIComponent(after) : ""}`;
+  /* rafraîchissement en direct : on ne redessine que la liste, sans squelette ni perte des pages chargées */
+  if (S.soft && S.okey === key && $("#ol")) {
     try {
-      const d = await api(`/api/shops/${S.shop.id}/orders?q=${encodeURIComponent(q)}${after ? "&after=" + encodeURIComponent(after) : ""}`);
-      if (rt !== S.rt) return;
+      const d = await api(url());
+      const ids = new Set(d.orders.map(o => o.id)), old = new Set((S.olist || []).map(o => o.id));
       d.orders.forEach(o => S.orders[o.id] = o);
-      S.olist = after ? S.olist.concat(d.orders) : d.orders;
+      S.olist = d.orders.concat((S.olist || []).slice(d.orders.length).filter(o => !ids.has(o.id)));
+      S.fresh = new Set(d.orders.filter(o => !old.has(o.id)).map(o => o.id));
+      $("#ol").innerHTML = orderList(S.olist);
+    } catch {}
+    return;
+  }
+  S.okey = key;
+  render(`<div class="shp">${head("Commandes", "")}
+    <div class="sh-tabs" role="tablist">${OTABS.map((t, i) => `<button role="tab" aria-selected="${i === S.otab}" class="${i === S.otab ? "on" : ""}" onclick="if(S.otab!==${i}){S.otab=${i};viewOrders()}">${t[0]}</button>`).join("")}</div>
+    <div class="sh-search">${ic("search")}<input id="oq" type="search" placeholder="Rechercher par n°, client, e-mail…" autocomplete="off" maxlength="80" value="${esc(S.oq || "")}"></div>
+    <div class="sh-list ios" id="ol">${S.olistKey === key && S.olist?.length ? orderList(S.olist) : '<div class="skel" style="height:86px;margin:8px 0"></div>'.repeat(6)}</div><div id="omore" class="sh-more"></div></div>`);
+  const rt = S.rt; let t, busy = false;
+  const load = async (after) => {
+    if (busy) return; busy = true;
+    try {
+      const d = await api(url(after));
+      if (rt !== S.rt || S.okey !== key) return;
+      d.orders.forEach(o => S.orders[o.id] = o);
+      S.olist = after ? S.olist.concat(d.orders.filter(o => !S.olist.some(x => x.id === o.id))) : d.orders;
+      S.olistKey = key; S.fresh = null;
       $("#ol").innerHTML = orderList(S.olist);
       $("#omore").innerHTML = d.next ? `<button class="btn" id="omb">Voir plus</button>` : "";
-      if (d.next) $("#omb").onclick = e => { e.target.disabled = true; load(d.next); };
-    } catch (e) { $("#ol").innerHTML = `<p class="err-box">${esc(e.message)}</p>`; }
+      if (d.next) $("#omb").onclick = e => { e.target.disabled = true; e.target.textContent = "Chargement…"; load(d.next); };
+    } catch (e) { if (rt === S.rt) $("#ol").innerHTML = `<div class="sh-card"><p class="err-box" style="margin:0">${esc(e.message)}</p><button class="btn" style="margin-top:10px" onclick="viewOrders()">Réessayer</button></div>`; }
+    finally { busy = false; }
   };
-  $("#oq").oninput = e => { clearTimeout(t); S.oq = e.target.value; t = setTimeout(() => load(), 350); };
+  $("#oq").oninput = e => { clearTimeout(t); t = setTimeout(() => { S.oq = e.target.value.trim(); viewOrders().then(() => { const i = $("#oq"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }, 400); };
   load();
 }
 function invStatus(i) { return i.status === "paid" ? `<span class="sb-badge ok">Réglée</span>` : `<span class="sb-badge yel">À régler</span>`; }
 function invDate(i) { return new Date(i.date + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }); }
 async function viewInvoices() {
   if (S.inv) return viewInvoice(S.inv);
-  render(`<div class="shp">${head("Factures", "Factures de Carlota : chaque facture regroupe une série de commandes Shopify.")}<div id="iv">${'<div class="skel" style="height:80px;margin:8px 0"></div>'.repeat(5)}</div></div>`);
+  if (!(S.soft && $("#iv"))) render(`<div class="shp">${head("Factures", "Factures de Carlota : chaque facture regroupe une série de commandes Shopify.")}<div id="iv">${'<div class="skel" style="height:80px;margin:8px 0"></div>'.repeat(5)}</div></div>`);
   const rt = S.rt;
   try {
     const l = await api(`/api/shops/${S.shop.id}/invoices`); if (rt !== S.rt) return;
@@ -933,12 +951,11 @@ async function viewInvoices() {
   } catch (e) { $("#iv").innerHTML = `<p class="err-box">${esc(e.message)}</p>`; }
 }
 async function viewInvoice(id) {
-  const i0 = (S.invs || []).find(x => x.id === id);
-  render(`<div class="shp"><button class="sh-back" onclick="S.inv=null;viewInvoices()">${ic("left")} Factures</button><div id="ivd">${'<div class="skel" style="height:120px;margin:8px 0"></div>'.repeat(3)}</div></div>`);
+  if (!(S.soft && $("#ivd") && S.invShown === id)) render(`<div class="shp"><button class="sh-back" onclick="S.inv=null;viewInvoices()">${ic("left")} Factures</button><div id="ivd">${'<div class="skel" style="height:120px;margin:8px 0"></div>'.repeat(3)}</div></div>`);
   const rt = S.rt;
   try {
     const d = await api(`/api/invoices/${id}/orders`); if (rt !== S.rt) return;
-    const i = d.invoice; d.orders.forEach(o => S.orders[o.id] = o);
+    const i = d.invoice; d.orders.forEach(o => S.orders[o.id] = o); S.invShown = id;
     const sales = d.orders.filter(o => !o.cancelled).reduce((a, o) => a + Number(o.total), 0);
     const cancel = d.orders.filter(o => o.cancelled), missing = d.expected - d.orders.length;
     $("#ivd").innerHTML = `<div class="sh-det-h"><h2>${esc(i.ref)}</h2>${invStatus(i)}</div><p class="sh-sub">${esc(i.supplier)} · ${invDate(i)} · commandes #${i.order_from} → #${i.order_to}</p>
@@ -950,7 +967,7 @@ async function viewInvoice(id) {
       <div class="sh-actions">${i.status === "paid" ? `<button class="btn ghost" id="ipay">Marquer comme non réglée</button>` : `<button class="btn primary" id="ipay">${ic("check")} Marquer comme réglée</button>`}</div>
       ${d.error ? `<p class="err-box">${esc(d.error)}</p>` : ""}
       <div class="sh-list ios">${orderList(d.orders, true)}</div>`;
-    $("#ipay").onclick = async () => { try { await api(`/api/invoices/${id}/paid`, { method: "POST", json: { paid: i.status !== "paid" } }); toast(i.status !== "paid" ? "Facture marquée réglée ✓" : "Facture remise à régler"); viewInvoice(id); } catch (e) { toast(e.message, true); } };
+    $("#ipay").onclick = async (ev) => { ev.target.disabled = true; try { await api(`/api/invoices/${id}/paid`, { method: "POST", json: { paid: i.status !== "paid" } }); toast(i.status !== "paid" ? "Facture marquée réglée ✓" : "Facture remise à régler"); viewInvoice(id); } catch (e) { ev.target.disabled = false; toast(e.message, true); } };
   } catch (e) { $("#ivd").innerHTML = `<p class="err-box">${esc(e.message)}</p>`; }
 }
 /* Bloc « Boutique » de l'accueil */
