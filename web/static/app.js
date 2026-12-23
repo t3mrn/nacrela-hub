@@ -863,19 +863,19 @@ function orderRow(o) {
   return `<button class="sh-row" onclick='openOrder(${JSON.stringify(o.id)})'>${orderThumb(o)}
     <span class="sh-mid"><span class="sh-top"><b class="sh-name">${esc(o.name)}</b>${o.note ? `<span class="sh-note" title="Note">${ic("edit")}</span>` : ""}<b class="sh-amt">${eur(o.total, o.currency)}</b></span>
       <span class="sh-badges">${orderBadges(o)}</span>
-      <span class="sh-meta">${[esc(o.customer || "—"), t, `${o.qty} article${o.qty > 1 ? "s" : ""}`, esc(o.shipping || "")].filter(Boolean).join('<i></i>')}</span></span></button>`;
+      <span class="sh-meta">${[esc(o.customer || "—"), t, `${o.qty} article${o.qty > 1 ? "s" : ""}`, esc(o.shipping || "")].filter(Boolean).join('<i></i>')}</span></span><span class="sh-chev">${ic("right")}</span></button>`;
 }
 function orderList(list, groupDays = true) {
   if (!list.length) return `<p class="sh-empty">Aucune commande.</p>`;
-  let html = "", last = "";
-  list.forEach(o => { const d = dayLabel(o.created); if (groupDays && d !== last) { html += `<h4 class="sh-day">${d}</h4>`; last = d; } html += orderRow(o); });
-  return html;
+  if (!groupDays) return `<div class="sh-group">${list.map(orderRow).join("")}</div>`;
+  const g = []; list.forEach(o => { const d = dayLabel(o.created); if (!g.length || g[g.length - 1][0] !== d) g.push([d, []]); g[g.length - 1][1].push(o); });
+  return g.map(([d, l]) => `<h4 class="sh-day">${d}<span>${l.length} commande${l.length > 1 ? "s" : ""} · ${eur(l.filter(o => !o.cancelled).reduce((a, o) => a + Number(o.total), 0))}</span></h4><div class="sh-group">${l.map(orderRow).join("")}</div>`).join("");
 }
 S.orders = {};
 function openOrder(id) {
   const o = S.orders[id]; if (!o) return;
   const a = o.address || {};
-  $("#sheet-body").innerHTML = `<div class="shp sh-det">
+  $("#sheet-body").innerHTML = `<div class="shp sh-det ios-sheet">
     <div class="sh-det-h"><h2>${esc(o.name)}</h2><span class="sh-badges">${orderBadges(o)}</span></div>
     <p class="sh-sub">${new Date(o.created).toLocaleString("fr-FR", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })}</p>
     <div class="sh-card"><h3>Articles</h3>${o.items.map(i => `<div class="sh-it"><span class="sh-th">${i.img ? `<img src="${esc(i.img)}" alt="">` : ic("image")}<i class="sh-q">${i.q}</i></span><span class="sh-it-t"><b>${esc(i.t)}</b>${i.v ? `<small>${esc(i.v)}</small>` : ""}${i.sku ? `<small>SKU ${esc(i.sku)}</small>` : ""}</span><span class="sh-it-p">${i.price ? eur(i.price * i.q) : ""}</span></div>`).join("")}
@@ -895,7 +895,7 @@ async function viewOrders() {
   render(`<div class="shp">${head("Commandes", "")}
     <div class="sh-tabs" role="tablist">${OTABS.map((t, i) => `<button role="tab" class="${i === S.otab ? "on" : ""}" onclick="S.otab=${i};viewOrders()">${t[0]}</button>`).join("")}</div>
     <div class="sh-search">${ic("search")}<input id="oq" type="search" placeholder="Rechercher par n°, client, e-mail…" autocomplete="off" value="${esc(S.oq || "")}"></div>
-    <div class="sh-list" id="ol">${'<div class="skel" style="height:86px;margin:8px 0"></div>'.repeat(6)}</div><div id="omore" class="sh-more"></div></div>`);
+    <div class="sh-list ios" id="ol">${'<div class="skel" style="height:86px;margin:8px 0"></div>'.repeat(6)}</div><div id="omore" class="sh-more"></div></div>`);
   const rt = S.rt; let t;
   const load = async (after) => {
     const q = [S.oq || "", OTABS[S.otab][1]].filter(Boolean).join(" ");
@@ -924,12 +924,12 @@ async function viewInvoices() {
     if (!l.length) { $("#iv").innerHTML = `<div class="sh-card"><p class="muted">Aucune facture pour ${esc(S.shop.name)}. Les factures de Carlota sont sur la boutique Polark Paris.</p></div>`; return; }
     const tot = l.reduce((a, i) => a + i.total, 0), due = l.filter(i => i.status !== "paid"), dueAmt = due.reduce((a, i) => a + i.total, 0);
     const n = l.reduce((a, i) => a + (i.order_to - i.order_from + 1), 0);
-    $("#iv").innerHTML = `<div class="sh-kpis"><div class="sh-kpi ${due.length ? "alert" : ""}"><span>À régler</span><b>${eur(dueAmt)}</b><small>${due.length} facture${due.length > 1 ? "s" : ""}</small></div>
-      <div class="sh-kpi"><span>Total facturé</span><b>${eur(tot)}</b><small>${l.length} factures</small></div>
-      <div class="sh-kpi"><span>Commandes couvertes</span><b>${n.toLocaleString("fr-FR")}</b><small>#${Math.min(...l.map(i => i.order_from))} → #${Math.max(...l.map(i => i.order_to))}</small></div>
-      <div class="sh-kpi"><span>Coût moyen / commande</span><b>${eur(tot / n)}</b><small>produit + envoi</small></div></div>
-      <div class="sh-card sh-tbl"><div class="sh-tr sh-th-row"><span>Facture</span><span>Date</span><span>Commandes</span><span>Statut</span><span class="r">Montant</span></div>
-      ${l.map(i => `<button class="sh-tr" onclick="S.inv=${i.id};viewInvoice(${i.id})"><span><b>${esc(i.ref)}</b><small>${esc(i.supplier)}</small></span><span>${invDate(i)}</span><span>#${i.order_from} → #${i.order_to}<small>${i.order_to - i.order_from + 1} commandes</small></span><span>${invStatus(i)}</span><span class="r"><b>${eur(i.total)}</b>${i.paid != null && Math.abs(i.paid - i.total) >= 0.5 ? `<small>versé ${eur(i.paid)}</small>` : ""}</span></button>`).join("")}</div>`;
+    $("#iv").innerHTML = `<div class="sh-kpis"><div class="sh-kpi ${due.length ? "alert" : ""}"><span class="circle">${ic("clock")}</span><span>À régler</span><b>${eur(dueAmt)}</b><small>${due.length} facture${due.length > 1 ? "s" : ""}</small></div>
+      <div class="sh-kpi"><span class="circle">${ic("receipt")}</span><span>Total facturé</span><b>${eur(tot)}</b><small>${l.length} factures</small></div>
+      <div class="sh-kpi"><span class="circle">${ic("shop")}</span><span>Commandes couvertes</span><b>${n.toLocaleString("fr-FR")}</b><small>#${Math.min(...l.map(i => i.order_from))} → #${Math.max(...l.map(i => i.order_to))}</small></div>
+      <div class="sh-kpi"><span class="circle">${ic("chart")}</span><span>Coût moyen / commande</span><b>${eur(tot / n)}</b><small>produit + envoi</small></div></div>
+      <div class="sh-card sh-tbl"><div class="sh-tr sh-th-row"><span>Facture</span><span>Date</span><span>Commandes</span><span>Statut</span><span class="r">Montant</span><span></span></div>
+      ${l.map(i => `<button class="sh-tr" onclick="S.inv=${i.id};viewInvoice(${i.id})"><span><b>${esc(i.ref)}</b><small>${esc(i.supplier)}</small></span><span>${invDate(i)}</span><span>#${i.order_from} → #${i.order_to}<small>${i.order_to - i.order_from + 1} commandes</small></span><span>${invStatus(i)}</span><span class="r"><b>${eur(i.total)}</b>${i.paid != null && Math.abs(i.paid - i.total) >= 0.5 ? `<small>versé ${eur(i.paid)}</small>` : ""}</span><span class="sh-chev">${ic("right")}</span></button>`).join("")}</div>`;
   } catch (e) { $("#iv").innerHTML = `<p class="err-box">${esc(e.message)}</p>`; }
 }
 async function viewInvoice(id) {
@@ -942,14 +942,14 @@ async function viewInvoice(id) {
     const sales = d.orders.filter(o => !o.cancelled).reduce((a, o) => a + Number(o.total), 0);
     const cancel = d.orders.filter(o => o.cancelled), missing = d.expected - d.orders.length;
     $("#ivd").innerHTML = `<div class="sh-det-h"><h2>${esc(i.ref)}</h2>${invStatus(i)}</div><p class="sh-sub">${esc(i.supplier)} · ${invDate(i)} · commandes #${i.order_from} → #${i.order_to}</p>
-      <div class="sh-kpis"><div class="sh-kpi ${i.status !== "paid" ? "alert" : ""}"><span>Montant facturé</span><b>${eur(i.total)}</b><small>${i.paid != null ? "versé " + eur(i.paid) : "pas encore payée"}</small></div>
-        <div class="sh-kpi"><span>Commandes</span><b>${d.orders.length}</b><small>${cancel.length ? cancel.length + " annulée" + (cancel.length > 1 ? "s" : "") : "aucune annulée"}${missing > 0 ? ` · ${missing} introuvable${missing > 1 ? "s" : ""}` : ""}</small></div>
-        <div class="sh-kpi"><span>Ventes de ces commandes</span><b>${eur(sales)}</b><small>hors annulées</small></div>
-        <div class="sh-kpi"><span>Reste après facture</span><b>${eur(sales - i.total)}</b><small>ventes TTC − facture, avant pub</small></div></div>
+      <div class="sh-kpis"><div class="sh-kpi ${i.status !== "paid" ? "alert" : ""}"><span class="circle">${ic("receipt")}</span><span>Montant facturé</span><b>${eur(i.total)}</b><small>${i.paid != null ? "versé " + eur(i.paid) : "pas encore payée"}</small></div>
+        <div class="sh-kpi"><span class="circle">${ic("shop")}</span><span>Commandes</span><b>${d.orders.length}</b><small>${cancel.length ? cancel.length + " annulée" + (cancel.length > 1 ? "s" : "") : "aucune annulée"}${missing > 0 ? ` · ${missing} introuvable${missing > 1 ? "s" : ""}` : ""}</small></div>
+        <div class="sh-kpi"><span class="circle">${ic("chart")}</span><span>Ventes de ces commandes</span><b>${eur(sales)}</b><small>hors annulées</small></div>
+        <div class="sh-kpi"><span class="circle">${ic("sparkle")}</span><span>Reste après facture</span><b>${eur(sales - i.total)}</b><small>ventes TTC − facture, avant pub</small></div></div>
       ${i.note ? `<div class="sh-card sh-info">${ic("edit")}<span>${esc(i.note)}</span></div>` : ""}
       <div class="sh-actions">${i.status === "paid" ? `<button class="btn ghost" id="ipay">Marquer comme non réglée</button>` : `<button class="btn primary" id="ipay">${ic("check")} Marquer comme réglée</button>`}</div>
       ${d.error ? `<p class="err-box">${esc(d.error)}</p>` : ""}
-      <div class="sh-card sh-list">${orderList(d.orders, true)}</div>`;
+      <div class="sh-list ios">${orderList(d.orders, true)}</div>`;
     $("#ipay").onclick = async () => { try { await api(`/api/invoices/${id}/paid`, { method: "POST", json: { paid: i.status !== "paid" } }); toast(i.status !== "paid" ? "Facture marquée réglée ✓" : "Facture remise à régler"); viewInvoice(id); } catch (e) { toast(e.message, true); } };
   } catch (e) { $("#ivd").innerHTML = `<p class="err-box">${esc(e.message)}</p>`; }
 }
@@ -966,9 +966,9 @@ async function drawHomeShop() {
     const todo = o.orders.filter(x => !x.closed && !x.cancelled && x.fulfillment === "UNFULFILLED");
     const due = inv.filter(i => i.status !== "paid");
     box.innerHTML = `<div class="shp home-shop"><div class="home-l">
-      <div class="home-kpis"><a class="sh-kpi" href="#commandes"><span>Commandes aujourd'hui</span><b>${today.length}</b><small>${eur(today.reduce((a, x) => a + Number(x.total), 0))} de ventes</small></a>
-      <a class="sh-kpi" href="#commandes" onclick="S.otab=1"><span>Non traitées</span><b>${todo.length}${o.next && todo.length === o.orders.length ? "+" : ""}</b><small>à expédier</small></a>
-      ${inv.length ? `<a class="sh-kpi ${due.length ? "alert" : ""}" href="#factures"><span>À régler à Carlota</span><b>${due.length ? eur(due.reduce((a, i) => a + i.total, 0)) : "0 €"}</b><small>${due.length ? due.length + " facture" + (due.length > 1 ? "s" : "") : "tout est réglé"}</small></a>` : ""}</div>
+      <div class="home-kpis"><a class="sh-kpi" href="#commandes"><span class="circle">${ic("shop")}</span><span>Commandes aujourd'hui</span><b>${today.length}</b><small>${eur(today.reduce((a, x) => a + Number(x.total), 0))} de ventes</small></a>
+      <a class="sh-kpi" href="#commandes" onclick="S.otab=1"><span class="circle">${ic("send")}</span><span>Non traitées</span><b>${todo.length}${o.next && todo.length === o.orders.length ? "+" : ""}</b><small>à expédier</small></a>
+      ${inv.length ? `<a class="sh-kpi ${due.length ? "alert" : ""}" href="#factures"><span class="circle">${ic("receipt")}</span><span>À régler à Carlota</span><b>${due.length ? eur(due.reduce((a, i) => a + i.total, 0)) : "0 €"}</b><small>${due.length ? due.length + " facture" + (due.length > 1 ? "s" : "") : "tout est réglé"}</small></a>` : ""}</div>
       ${inv.length ? `<div class="sh-card home-inv"><div class="home-last-h"><b>Factures Carlota</b><a href="#factures">Tout voir</a></div>${inv.slice(0, 3).map(i => `<a class="home-inv-r" href="#factures" onclick="S.inv=${i.id}"><span><b>${esc(i.ref)}</b><small>#${i.order_from} → #${i.order_to} · ${invDate(i)}</small></span>${invStatus(i)}<b class="r">${eur(i.total)}</b></a>`).join("")}</div>` : ""}</div>
       <div class="sh-card home-last"><div class="home-last-h"><b>Dernières commandes</b><a href="#commandes">Tout voir</a></div>${o.orders.slice(0, 3).map(orderRow).join("") || `<p class="sh-empty">Aucune commande.</p>`}</div></div>`;
   } catch (e) { box.innerHTML = ""; }
