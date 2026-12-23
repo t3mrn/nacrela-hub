@@ -12,7 +12,7 @@ import httpx
 import core
 
 FILE = core.SECRETS / "shopify.json"
-API = "2025-10"
+API = "2026-10"
 _tok: dict = {}  # shop_id -> (token, expires_at)
 
 
@@ -53,7 +53,12 @@ async def _token(shop_id: int, c: dict | None = None, force=False) -> str:
         r = await h.post(f"https://{c['domain']}/admin/oauth/access_token", data={
             "grant_type": "client_credentials", "client_id": c["client_id"], "client_secret": c["client_secret"]})
     if r.status_code >= 300:
-        raise ValueError(f"Shopify refuse la connexion ({r.status_code}) : vérifie le domaine, l'ID client, le secret et que l'app est installée sur la boutique")
+        try:
+            why = r.json()
+            why = why.get("error_description") or why.get("error") or why.get("errors") or why
+        except Exception:
+            why = r.text[:200]
+        raise ValueError(f"Shopify refuse la connexion ({r.status_code}) : {why}")
     d = r.json()
     _tok[shop_id] = (d["access_token"], time.time() + int(d.get("expires_in", 86399)))
     return d["access_token"]

@@ -810,7 +810,7 @@ async function viewSettings() {
     <div class="card" id="shopifyCard"><div class="card-h"><span class="circle">${ic("link")}</span><h2>Boutique Shopify · ${esc(S.shop.name)}</h2></div>
       ${(m.shopify || {})[S.shop.id]?.connected ? `<p><span class="chip ok">Connectée</span> ${esc(m.shopify[S.shop.id].name || "")} · <span class="muted">${esc(m.shopify[S.shop.id].domain)}</span></p>
         <div class="row"><a class="btn primary" href="#commandes">Voir les commandes</a><button class="btn ghost" id="shDis">Déconnecter</button></div>` :
-      `<p class="muted">Relie la boutique pour voir ses commandes et les factures ici. Colle les infos de l'app « Studio » créée dans le Dev Dashboard Shopify (Settings → Credentials).</p>
+      `<p class="muted">Relie la boutique pour voir ses commandes et les factures ici. Colle les infos de l'app « Studio » créée dans le Dev Dashboard Shopify (page Aperçu de l'app → Identifiants).</p>
         <label for="shDom">Adresse de la boutique</label><input id="shDom" placeholder="xxxx.myshopify.com" autocomplete="off">
         <label for="shId">ID client</label><input id="shId" autocomplete="off">
         <label for="shSec">Secret</label><input id="shSec" type="password" autocomplete="off">
