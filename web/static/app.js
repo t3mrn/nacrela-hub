@@ -945,11 +945,11 @@ async function viewInvoice(id) {
       <div class="sh-kpis"><div class="sh-kpi ${i.status !== "paid" ? "alert" : ""}"><span>Montant facturé</span><b>${eur(i.total)}</b><small>${i.paid != null ? "versé " + eur(i.paid) : "pas encore payée"}</small></div>
         <div class="sh-kpi"><span>Commandes</span><b>${d.orders.length}</b><small>${cancel.length ? cancel.length + " annulée" + (cancel.length > 1 ? "s" : "") : "aucune annulée"}${missing > 0 ? ` · ${missing} introuvable${missing > 1 ? "s" : ""}` : ""}</small></div>
         <div class="sh-kpi"><span>Ventes de ces commandes</span><b>${eur(sales)}</b><small>hors annulées</small></div>
-        <div class="sh-kpi"><span>Marge brute</span><b>${eur(sales - i.total)}</b><small>ventes − facture</small></div></div>
+        <div class="sh-kpi"><span>Reste après facture</span><b>${eur(sales - i.total)}</b><small>ventes TTC − facture, avant pub</small></div></div>
       ${i.note ? `<div class="sh-card sh-info">${ic("edit")}<span>${esc(i.note)}</span></div>` : ""}
       <div class="sh-actions">${i.status === "paid" ? `<button class="btn ghost" id="ipay">Marquer comme non réglée</button>` : `<button class="btn primary" id="ipay">${ic("check")} Marquer comme réglée</button>`}</div>
       ${d.error ? `<p class="err-box">${esc(d.error)}</p>` : ""}
-      <div class="sh-card sh-list">${orderList(d.orders, false)}</div>`;
+      <div class="sh-card sh-list">${orderList(d.orders, true)}</div>`;
     $("#ipay").onclick = async () => { try { await api(`/api/invoices/${id}/paid`, { method: "POST", json: { paid: i.status !== "paid" } }); toast(i.status !== "paid" ? "Facture marquée réglée ✓" : "Facture remise à régler"); viewInvoice(id); } catch (e) { toast(e.message, true); } };
   } catch (e) { $("#ivd").innerHTML = `<p class="err-box">${esc(e.message)}</p>`; }
 }
@@ -965,10 +965,11 @@ async function drawHomeShop() {
     const today = o.orders.filter(x => dayLabel(x.created) === "Aujourd'hui" && !x.cancelled);
     const todo = o.orders.filter(x => !x.closed && !x.cancelled && x.fulfillment === "UNFULFILLED");
     const due = inv.filter(i => i.status !== "paid");
-    box.innerHTML = `<div class="shp home-shop">
-      <a class="sh-kpi" href="#commandes"><span>Commandes aujourd'hui</span><b>${today.length}</b><small>${eur(today.reduce((a, x) => a + Number(x.total), 0))} de ventes</small></a>
+    box.innerHTML = `<div class="shp home-shop"><div class="home-l">
+      <div class="home-kpis"><a class="sh-kpi" href="#commandes"><span>Commandes aujourd'hui</span><b>${today.length}</b><small>${eur(today.reduce((a, x) => a + Number(x.total), 0))} de ventes</small></a>
       <a class="sh-kpi" href="#commandes" onclick="S.otab=1"><span>Non traitées</span><b>${todo.length}${o.next && todo.length === o.orders.length ? "+" : ""}</b><small>à expédier</small></a>
-      ${inv.length ? `<a class="sh-kpi ${due.length ? "alert" : ""}" href="#factures"><span>Factures Carlota</span><b>${due.length ? eur(due.reduce((a, i) => a + i.total, 0)) : "À jour"}</b><small>${due.length ? due.length + " à régler · " + esc(due[0].ref) : "tout est réglé"}</small></a>` : ""}
+      ${inv.length ? `<a class="sh-kpi ${due.length ? "alert" : ""}" href="#factures"><span>À régler à Carlota</span><b>${due.length ? eur(due.reduce((a, i) => a + i.total, 0)) : "0 €"}</b><small>${due.length ? due.length + " facture" + (due.length > 1 ? "s" : "") : "tout est réglé"}</small></a>` : ""}</div>
+      ${inv.length ? `<div class="sh-card home-inv"><div class="home-last-h"><b>Factures Carlota</b><a href="#factures">Tout voir</a></div>${inv.slice(0, 3).map(i => `<a class="home-inv-r" href="#factures" onclick="S.inv=${i.id}"><span><b>${esc(i.ref)}</b><small>#${i.order_from} → #${i.order_to} · ${invDate(i)}</small></span>${invStatus(i)}<b class="r">${eur(i.total)}</b></a>`).join("")}</div>` : ""}</div>
       <div class="sh-card home-last"><div class="home-last-h"><b>Dernières commandes</b><a href="#commandes">Tout voir</a></div>${o.orders.slice(0, 3).map(orderRow).join("") || `<p class="sh-empty">Aucune commande.</p>`}</div></div>`;
   } catch (e) { box.innerHTML = ""; }
 }
