@@ -21,6 +21,7 @@ from starlette.staticfiles import StaticFiles
 
 import core
 import shopify
+import invoices
 
 WEB = Path(__file__).parent / "web"
 COOKIE = "nh_sid"
@@ -536,6 +537,39 @@ async def shopify_orders(req: Request):
 
 
 @guard
+async def invoices_list(req: Request):
+    return JSONResponse(await run_in_threadpool(invoices.list_, _sid(req)))
+
+
+@guard
+async def invoice_orders(req: Request):
+    inv = invoices.get(int(req.path_params["iid"]))
+    nums = list(range(inv["order_from"], inv["order_to"] + 1))
+    try:
+        orders = await cached(("inv", inv["id"]), 120, lambda: shopify.orders_by_numbers(inv["shop_id"], nums))
+    except ValueError as e:
+        return JSONResponse({"invoice": inv, "orders": [], "error": str(e)})
+    return JSONResponse({"invoice": inv, "orders": orders, "expected": len(nums)})
+
+
+@guard
+async def invoice_paid(req: Request):
+    b = await req.json()
+    return JSONResponse(await run_in_threadpool(invoices.set_paid, int(req.path_params["iid"]), bool(b.get("paid"))))
+
+
+@guard
+async def invoice_add(req: Request):
+    b = await req.json()
+    try:
+        inv = invoices.add(_sid(req), str(b["ref"]).strip(), int(b["order_from"]), int(b["order_to"]), float(str(b["total"]).replace(",", ".")),
+                           b.get("date") or None, b.get("note") or "")
+    except (KeyError, ValueError) as e:
+        return JSONResponse({"error": "Champs manquants ou invalides"}, status_code=400)
+    return JSONResponse(inv)
+
+
+@guard
 async def set_my_code(req: Request):
     b = await req.json()
     code = str(b.get("code", "")).strip()
@@ -665,6 +699,10 @@ routes = [
     Route("/api/shops/{sid:int}/new-folder", shop_new_folder, methods=["POST"]),
     Route("/api/shops/{sid:int}/shopify", shopify_connect, methods=["POST"]),
     Route("/api/shops/{sid:int}/orders", shopify_orders),
+    Route("/api/shops/{sid:int}/invoices", invoices_list),
+    Route("/api/shops/{sid:int}/invoices/new", invoice_add, methods=["POST"]),
+    Route("/api/invoices/{iid:int}/orders", invoice_orders),
+    Route("/api/invoices/{iid:int}/paid", invoice_paid, methods=["POST"]),
     Route("/api/media/{fid}", media),
     Route("/api/thumb/{fid}", thumb),
     Route("/api/files/{fid}/rename", rename_file, methods=["POST"]),

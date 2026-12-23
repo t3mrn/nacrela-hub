@@ -26,6 +26,7 @@ const ICONS = {
   google: '<path d="M21 12.2c0-.7-.1-1.3-.2-1.9H12v3.6h5a4.3 4.3 0 0 1-1.9 2.8v2.3h3A9 9 0 0 0 21 12.2zM12 21a9 9 0 0 0 6.1-2.2l-3-2.3a5.6 5.6 0 0 1-8.3-2.9H3.7v2.4A9 9 0 0 0 12 21zM6.8 13.6a5.4 5.4 0 0 1 0-3.4V7.8H3.7a9 9 0 0 0 0 8.2zM12 6.6c1.4 0 2.6.5 3.6 1.4l2.7-2.7A9 9 0 0 0 3.7 7.8l3.1 2.4A5.4 5.4 0 0 1 12 6.6z"/>',
   sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
   calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
   shop: '<path d="M4 9l1.5-5h13L20 9M4 9v10a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9M4 9h16M9 20v-6h6v6"/>'
 };
 const ic = (n, c = "") => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n] || ""}</svg>`;
@@ -178,12 +179,13 @@ function toggleMenu(e, btn) {
   m.style.width = mob ? "min(300px, calc(100vw - 32px))" : Math.max(r.width, 260) + "px";
   m.style.top = mob ? (r.bottom + 8) + "px" : Math.max(12, r.top - m.offsetHeight - 8) + "px";
 }
-function setShop(id) { S.shop = S.me.shops.find(s => s.id === id); S.folder = null; S.q = ""; clearSel(); try { localStorage.setItem("nh_shop", id); } catch {} fillShops(); route(); }
+function setShop(id) { S.inv = null; S.olist = []; S.shop = S.me.shops.find(s => s.id === id); S.folder = null; S.q = ""; clearSel(); try { localStorage.setItem("nh_shop", id); } catch {} fillShops(); route(); }
 function route() {
   const v = (location.hash || "#bibliotheque").slice(1);
   document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", a.dataset.v === v));
   if (v !== "bibliotheque") $("#selbar").hidden = true;
-  S.rt++; S.view = { bibliotheque: viewLibrary, planning: viewPlanning, publie: viewPublished, comptes: viewAccounts, reglages: viewSettings, commandes: viewOrders }[v] || viewLibrary;
+  if (v !== "factures") S.inv = null;
+  S.rt++; S.view = { bibliotheque: viewLibrary, planning: viewPlanning, publie: viewPublished, comptes: viewAccounts, reglages: viewSettings, commandes: viewOrders, factures: viewInvoices }[v] || viewLibrary;
   $("#view").classList.toggle("fit", v === "planning");
   S.view();
   window.scrollTo(0, 0);
@@ -216,6 +218,7 @@ async function viewLibrary() {
        <a class="kpi" href="#planning"><span class="stack" id="sPlan"></span><span class="circle">${ic("calendar")}</span><b id="kPlan">${S.planned ?? "–"}</b><span>Planifiées</span></a>
        <a class="kpi" href="#comptes"><span class="stack" id="sNet"></span><span class="circle">${ic("link")}</span><b id="kNet">–</b><span>Réseaux connectés</span></a>
      </div>
+     <div id="homeShop"></div>
      <div class="lib-h"><div class="lib-t"><h3>Créatives</h3><span class="lib-n" id="cnt"></span></div>
        <label class="btn primary up-btn" id="drop"><input type="file" class="fileIn" multiple accept="video/*,image/*" hidden>${ic("upload")}<span class="d-desk">Ajouter des vidéos</span><span class="d-mob">Ajouter</span></label></div>
      <div class="crumbs" id="crumbs"></div><div id="upState"></div>
@@ -225,7 +228,7 @@ async function viewLibrary() {
   $("#q").oninput = e => { S.q = e.target.value; drawLib(); };
   connectedPlatforms().then(c => { const k = $("#kNet"); if (k) k.textContent = c ? c.length : "–"; drawStack("sNet", (c || []).map(pdot), (c || []).length); });
   drawStack("sPlan", (S.plannedIds || []).map(thumbDot), S.planned);
-  drawHeroWeek(); loadEvents().then(drawHeroWeek);
+  drawHeroWeek(); loadEvents().then(drawHeroWeek); drawHomeShop();
   try {
     const d = await api(`/api/shops/${S.shop.id}/files` + (S.folder ? `?folder=${encodeURIComponent(S.folder)}` : ""));
     S.files = d.files;
@@ -832,38 +835,142 @@ async function viewSettings() {
   $("#mnGo").onclick = async () => { try { const r = await api("/api/my-name", { method: "POST", json: { name: $("#mn").value } }); S.me.names = r.names; S.whoName = WHO_NAME(S.me.who); toast("Prénom enregistré ✓"); } catch (e) { toast(e.message, true); } };
   $("#mcGo").onclick = async () => { try { await api("/api/my-code", { method: "POST", json: { code: $("#mc").value } }); toast("Code enregistré ✓"); $("#mc").value = ""; } catch (e) { toast(e.message, true); } };
   $("#gSave").onclick = async () => { try { await api("/api/google/client", { method: "POST", json: { client_id: $("#gid").value, client_secret: $("#gsec").value } }); toast("Enregistré"); viewSettings(); } catch (e) { toast(e.message, true); } };
-  try { const j = await api("/api/journal"); const AF = { login: "connexion", login_fail: "connexion refusée", upload: "import de créa", publish: "publication", scheduled_cancel: "publication annulée", google_connected: "Google connecté", google_client_set: "accès Google configuré", shopify_connected: "Shopify connecté", shopify_disconnected: "Shopify déconnecté", code_changed: "code d'accès changé", create_shop: "boutique ajoutée", drive_rename: "créa renommée", drive_delete: "créa supprimée", drive_move: "créa déplacée", drive_create_folder: "dossier créé", shop_folder: "dossier de boutique créé", web_error: "erreur" };
+  try { const j = await api("/api/journal"); const AF = { login: "connexion", login_fail: "connexion refusée", upload: "import de créa", publish: "publication", scheduled_cancel: "publication annulée", google_connected: "Google connecté", google_client_set: "accès Google configuré", shopify_connected: "Shopify connecté", invoice_paid: "facture réglée", invoice_unpaid: "facture remise à régler", invoice_added: "facture ajoutée", shopify_disconnected: "Shopify déconnecté", code_changed: "code d'accès changé", create_shop: "boutique ajoutée", drive_rename: "créa renommée", drive_delete: "créa supprimée", drive_move: "créa déplacée", drive_create_folder: "dossier créé", shop_folder: "dossier de boutique créé", web_error: "erreur" };
     $("#jr").innerHTML = j.slice(0, 40).map(r => `<div>${fmtDate(r.ts)} · <b>${esc(WHO_NAME(r.who))}</b> · ${esc(AF[r.action] || r.action)}</div>`).join("") || "Vide."; } catch (e) { $("#jr").textContent = e.message; }
 }
-const PAY = { PAID: ["Payée", "ok"], PENDING: ["En attente", "warn"], AUTHORIZED: ["Autorisée", "warn"], PARTIALLY_PAID: ["Payée en partie", "warn"], REFUNDED: ["Remboursée", "muted"], PARTIALLY_REFUNDED: ["Remb. en partie", "muted"], VOIDED: ["Annulée", "muted"], EXPIRED: ["Expirée", "muted"] };
-const FUL = { FULFILLED: ["Expédiée", "ok"], UNFULFILLED: ["À expédier", "warn"], PARTIALLY_FULFILLED: ["Exp. en partie", "warn"], IN_PROGRESS: ["En cours", "warn"], ON_HOLD: ["En pause", "muted"], SCHEDULED: ["Programmée", "muted"], RESTOCKED: ["Restockée", "muted"] };
+/* ---------- Commandes & Factures (DA Shopify) ---------- */
+const eur = (v, c = "EUR") => Number(v || 0).toLocaleString("fr-FR", { style: "currency", currency: c });
+const PAYB = { PAID: ["Payée", ""], PENDING: ["Paiement en attente", "warn"], AUTHORIZED: ["Autorisée", "warn"], PARTIALLY_PAID: ["Payée en partie", "warn"], REFUNDED: ["Remboursée", ""], PARTIALLY_REFUNDED: ["Remboursée en partie", ""], VOIDED: ["Annulée", ""], EXPIRED: ["Expirée", ""] };
+const FULB = { UNFULFILLED: ["Non traitée", "yel"], PARTIALLY_FULFILLED: ["Traitée en partie", "yel"], IN_PROGRESS: ["En cours", "yel"], ON_HOLD: ["En attente", "yel"], SCHEDULED: ["Programmée", ""], FULFILLED: ["Traitée", ""], RESTOCKED: ["Réapprovisionnée", ""] };
+function dayLabel(iso) {
+  const d = new Date(iso), t = new Date(); const k = x => x.toDateString();
+  const y = new Date(t); y.setDate(t.getDate() - 1);
+  if (k(d) === k(t)) return "Aujourd'hui"; if (k(d) === k(y)) return "Hier";
+  return d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" }).replace(/^./, c => c.toUpperCase());
+}
+function orderBadges(o) {
+  if (o.cancelled) return `<span class="sb-badge">Annulée</span>`;
+  if (o.closed) return `<span class="sb-badge">Archivée</span>`;
+  const f = FULB[o.fulfillment] || [o.fulfillment, ""], p = PAYB[o.payment] || [o.payment, ""];
+  return `${f[1] === "yel" ? `<span class="sb-badge yel">${f[0]}</span>` : `<span class="sb-badge">${f[0]}</span>`}<span class="sb-badge ${p[1]}">${p[0]}</span>`;
+}
+function orderThumb(o) {
+  const im = o.items.filter(i => i.img); const n = o.items.length;
+  return `<span class="sh-th ${n > 1 ? "stk" : ""}">${im[0] ? `<img src="${esc(im[0].img)}" alt="" loading="lazy">` : ic("image")}</span>`;
+}
+function orderRow(o) {
+  const t = new Date(o.created).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  return `<button class="sh-row" onclick='openOrder(${JSON.stringify(o.id)})'>${orderThumb(o)}
+    <span class="sh-mid"><span class="sh-top"><b class="sh-name">${esc(o.name)}</b>${o.note ? `<span class="sh-note" title="Note">${ic("edit")}</span>` : ""}<b class="sh-amt">${eur(o.total, o.currency)}</b></span>
+      <span class="sh-badges">${orderBadges(o)}</span>
+      <span class="sh-meta">${[esc(o.customer || "—"), t, `${o.qty} article${o.qty > 1 ? "s" : ""}`, esc(o.shipping || "")].filter(Boolean).join('<i></i>')}</span></span></button>`;
+}
+function orderList(list, groupDays = true) {
+  if (!list.length) return `<p class="sh-empty">Aucune commande.</p>`;
+  let html = "", last = "";
+  list.forEach(o => { const d = dayLabel(o.created); if (groupDays && d !== last) { html += `<h4 class="sh-day">${d}</h4>`; last = d; } html += orderRow(o); });
+  return html;
+}
+S.orders = {};
+function openOrder(id) {
+  const o = S.orders[id]; if (!o) return;
+  const a = o.address || {};
+  $("#sheet-body").innerHTML = `<div class="shp sh-det">
+    <div class="sh-det-h"><h2>${esc(o.name)}</h2><span class="sh-badges">${orderBadges(o)}</span></div>
+    <p class="sh-sub">${new Date(o.created).toLocaleString("fr-FR", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })}</p>
+    <div class="sh-card"><h3>Articles</h3>${o.items.map(i => `<div class="sh-it"><span class="sh-th">${i.img ? `<img src="${esc(i.img)}" alt="">` : ic("image")}<i class="sh-q">${i.q}</i></span><span class="sh-it-t"><b>${esc(i.t)}</b>${i.v ? `<small>${esc(i.v)}</small>` : ""}${i.sku ? `<small>SKU ${esc(i.sku)}</small>` : ""}</span><span class="sh-it-p">${i.price ? eur(i.price * i.q) : ""}</span></div>`).join("")}
+      <div class="sh-tot"><span>Total</span><b>${eur(o.total, o.currency)}</b></div></div>
+    <div class="sh-card"><h3>Client</h3><p><b>${esc(o.customer || "—")}</b>${o.email ? `<br><span class="muted">${esc(o.email)}</span>` : ""}</p>
+      <h3>Adresse d'expédition</h3><p>${[a.name, a.address1, a.address2, [a.zip, a.city].filter(Boolean).join(" "), a.countryCodeV2, a.phone].filter(Boolean).map(esc).join("<br>") || "—"}</p>
+      <h3>Livraison</h3><p>${esc(o.shipping || "—")}${o.tracking ? `<br><a href="${esc(o.tracking.url || "#")}" target="_blank" rel="noopener">${esc(o.tracking.company || "Suivi")} · ${esc(o.tracking.number || "")}</a>` : ""}</p>
+      ${o.note ? `<h3>Note</h3><p>${esc(o.note)}</p>` : ""}</div>
+    <a class="btn" href="https://admin.shopify.com/store/${esc(((S.me.shopify || {})[S.shop.id]?.domain || "").replace(".myshopify.com", ""))}/orders/${esc(o.id)}" target="_blank" rel="noopener">${ic("ext")} Ouvrir dans Shopify</a></div>`;
+  $("#sheet").hidden = false;
+}
+const OTABS = [["Toutes", ""], ["Non traitées", "fulfillment_status:unfulfilled status:open"], ["Non payées", "financial_status:pending OR financial_status:authorized OR financial_status:partially_paid"], ["Ouvertes", "status:open"], ["Archivées", "status:closed"]];
 async function viewOrders() {
   const st = (S.me.shopify || {})[S.shop.id];
-  render(head("Commandes", st?.connected ? `Toutes les commandes de ${esc(st.name || S.shop.name)}, les plus récentes en premier.` : "Relie d'abord la boutique Shopify.", `<button class="btn icon" onclick="reload()" aria-label="Actualiser">${ic("refresh")}</button>`) +
-    (st?.connected ? `<div class="row ord-tools"><div class="search">${ic("search")}<input id="oq" type="search" placeholder="N°, client, e-mail…" autocomplete="off"></div>
-      <select id="of" aria-label="Filtre"><option value="">Toutes</option><option value="fulfillment_status:unfulfilled">À expédier</option><option value="financial_status:pending">Paiement en attente</option><option value="financial_status:refunded">Remboursées</option></select></div>
-      <div id="ol" class="list">${'<div class="skel" style="height:64px"></div>'.repeat(6)}</div><div id="omore"></div>`
-    : `<div class="card"><p class="muted">Aucune boutique Shopify reliée à ${esc(S.shop.name)}.</p><a class="btn primary" href="#reglages">Connecter Shopify</a></div>`));
-  if (!st?.connected) return;
-  let rt = S.rt, t;
+  if (!st?.connected) { render(head("Commandes", "Relie d'abord la boutique Shopify.") + `<div class="card"><p class="muted">Aucune boutique Shopify reliée à ${esc(S.shop.name)}.</p><a class="btn primary" href="#reglages">Connecter Shopify</a></div>`); return; }
+  S.otab ??= 0;
+  render(`<div class="shp">${head("Commandes", "")}
+    <div class="sh-tabs" role="tablist">${OTABS.map((t, i) => `<button role="tab" class="${i === S.otab ? "on" : ""}" onclick="S.otab=${i};viewOrders()">${t[0]}</button>`).join("")}</div>
+    <div class="sh-search">${ic("search")}<input id="oq" type="search" placeholder="Rechercher par n°, client, e-mail…" autocomplete="off" value="${esc(S.oq || "")}"></div>
+    <div class="sh-list" id="ol">${'<div class="skel" style="height:86px;margin:8px 0"></div>'.repeat(6)}</div><div id="omore" class="sh-more"></div></div>`);
+  const rt = S.rt; let t;
   const load = async (after) => {
-    const q = [$("#oq").value.trim(), $("#of").value].filter(Boolean).join(" ");
+    const q = [S.oq || "", OTABS[S.otab][1]].filter(Boolean).join(" ");
     try {
       const d = await api(`/api/shops/${S.shop.id}/orders?q=${encodeURIComponent(q)}${after ? "&after=" + encodeURIComponent(after) : ""}`);
       if (rt !== S.rt) return;
-      const html = d.orders.map(o => { const p = PAY[o.payment] || [o.payment, "muted"], f = o.cancelled ? ["Annulée", "muted"] : (FUL[o.fulfillment] || [o.fulfillment, "muted"]);
-        return `<div class="ord"><div class="ord-a"><b>${esc(o.name)}</b><small>${fmtDate(o.created)}</small></div>
-          <div class="ord-b"><span>${esc(o.customer || "—")}</span><small>${o.items.map(i => `${i.q}× ${esc(i.t)}${i.v ? " · " + esc(i.v) : ""}`).join(", ")}</small></div>
-          <div class="ord-c"><span class="chip ${p[1]}">${p[0]}</span><span class="chip ${f[1]}">${f[0]}</span></div>
-          <b class="ord-t">${Number(o.total).toLocaleString("fr-FR", { style: "currency", currency: o.currency })}</b></div>`; }).join("");
-      if (after) $("#ol").insertAdjacentHTML("beforeend", html); else $("#ol").innerHTML = html || `<p class="muted">Aucune commande.</p>`;
+      d.orders.forEach(o => S.orders[o.id] = o);
+      S.olist = after ? S.olist.concat(d.orders) : d.orders;
+      $("#ol").innerHTML = orderList(S.olist);
       $("#omore").innerHTML = d.next ? `<button class="btn" id="omb">Voir plus</button>` : "";
-      if (d.next) $("#omb").onclick = () => load(d.next);
+      if (d.next) $("#omb").onclick = e => { e.target.disabled = true; load(d.next); };
     } catch (e) { $("#ol").innerHTML = `<p class="err-box">${esc(e.message)}</p>`; }
   };
-  $("#oq").oninput = () => { clearTimeout(t); t = setTimeout(() => load(), 350); };
-  $("#of").onchange = () => load();
+  $("#oq").oninput = e => { clearTimeout(t); S.oq = e.target.value; t = setTimeout(() => load(), 350); };
   load();
+}
+function invStatus(i) { return i.status === "paid" ? `<span class="sb-badge ok">Réglée</span>` : `<span class="sb-badge yel">À régler</span>`; }
+function invDate(i) { return new Date(i.date + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" }); }
+async function viewInvoices() {
+  if (S.inv) return viewInvoice(S.inv);
+  render(`<div class="shp">${head("Factures", "Factures de Carlota : chaque facture regroupe une série de commandes Shopify.")}<div id="iv">${'<div class="skel" style="height:80px;margin:8px 0"></div>'.repeat(5)}</div></div>`);
+  const rt = S.rt;
+  try {
+    const l = await api(`/api/shops/${S.shop.id}/invoices`); if (rt !== S.rt) return;
+    S.invs = l;
+    if (!l.length) { $("#iv").innerHTML = `<div class="sh-card"><p class="muted">Aucune facture pour ${esc(S.shop.name)}. Les factures de Carlota sont sur la boutique Polark Paris.</p></div>`; return; }
+    const tot = l.reduce((a, i) => a + i.total, 0), due = l.filter(i => i.status !== "paid"), dueAmt = due.reduce((a, i) => a + i.total, 0);
+    const n = l.reduce((a, i) => a + (i.order_to - i.order_from + 1), 0);
+    $("#iv").innerHTML = `<div class="sh-kpis"><div class="sh-kpi ${due.length ? "alert" : ""}"><span>À régler</span><b>${eur(dueAmt)}</b><small>${due.length} facture${due.length > 1 ? "s" : ""}</small></div>
+      <div class="sh-kpi"><span>Total facturé</span><b>${eur(tot)}</b><small>${l.length} factures</small></div>
+      <div class="sh-kpi"><span>Commandes couvertes</span><b>${n.toLocaleString("fr-FR")}</b><small>#${Math.min(...l.map(i => i.order_from))} → #${Math.max(...l.map(i => i.order_to))}</small></div>
+      <div class="sh-kpi"><span>Coût moyen / commande</span><b>${eur(tot / n)}</b><small>produit + envoi</small></div></div>
+      <div class="sh-card sh-tbl"><div class="sh-tr sh-th-row"><span>Facture</span><span>Date</span><span>Commandes</span><span>Statut</span><span class="r">Montant</span></div>
+      ${l.map(i => `<button class="sh-tr" onclick="S.inv=${i.id};viewInvoice(${i.id})"><span><b>${esc(i.ref)}</b><small>${esc(i.supplier)}</small></span><span>${invDate(i)}</span><span>#${i.order_from} → #${i.order_to}<small>${i.order_to - i.order_from + 1} commandes</small></span><span>${invStatus(i)}</span><span class="r"><b>${eur(i.total)}</b>${i.paid != null && Math.abs(i.paid - i.total) >= 0.5 ? `<small>versé ${eur(i.paid)}</small>` : ""}</span></button>`).join("")}</div>`;
+  } catch (e) { $("#iv").innerHTML = `<p class="err-box">${esc(e.message)}</p>`; }
+}
+async function viewInvoice(id) {
+  const i0 = (S.invs || []).find(x => x.id === id);
+  render(`<div class="shp"><button class="sh-back" onclick="S.inv=null;viewInvoices()">${ic("left")} Factures</button><div id="ivd">${'<div class="skel" style="height:120px;margin:8px 0"></div>'.repeat(3)}</div></div>`);
+  const rt = S.rt;
+  try {
+    const d = await api(`/api/invoices/${id}/orders`); if (rt !== S.rt) return;
+    const i = d.invoice; d.orders.forEach(o => S.orders[o.id] = o);
+    const sales = d.orders.filter(o => !o.cancelled).reduce((a, o) => a + Number(o.total), 0);
+    const cancel = d.orders.filter(o => o.cancelled), missing = d.expected - d.orders.length;
+    $("#ivd").innerHTML = `<div class="sh-det-h"><h2>${esc(i.ref)}</h2>${invStatus(i)}</div><p class="sh-sub">${esc(i.supplier)} · ${invDate(i)} · commandes #${i.order_from} → #${i.order_to}</p>
+      <div class="sh-kpis"><div class="sh-kpi ${i.status !== "paid" ? "alert" : ""}"><span>Montant facturé</span><b>${eur(i.total)}</b><small>${i.paid != null ? "versé " + eur(i.paid) : "pas encore payée"}</small></div>
+        <div class="sh-kpi"><span>Commandes</span><b>${d.orders.length}</b><small>${cancel.length ? cancel.length + " annulée" + (cancel.length > 1 ? "s" : "") : "aucune annulée"}${missing > 0 ? ` · ${missing} introuvable${missing > 1 ? "s" : ""}` : ""}</small></div>
+        <div class="sh-kpi"><span>Ventes de ces commandes</span><b>${eur(sales)}</b><small>hors annulées</small></div>
+        <div class="sh-kpi"><span>Marge brute</span><b>${eur(sales - i.total)}</b><small>ventes − facture</small></div></div>
+      ${i.note ? `<div class="sh-card sh-info">${ic("edit")}<span>${esc(i.note)}</span></div>` : ""}
+      <div class="sh-actions">${i.status === "paid" ? `<button class="btn ghost" id="ipay">Marquer comme non réglée</button>` : `<button class="btn primary" id="ipay">${ic("check")} Marquer comme réglée</button>`}</div>
+      ${d.error ? `<p class="err-box">${esc(d.error)}</p>` : ""}
+      <div class="sh-card sh-list">${orderList(d.orders, false)}</div>`;
+    $("#ipay").onclick = async () => { try { await api(`/api/invoices/${id}/paid`, { method: "POST", json: { paid: i.status !== "paid" } }); toast(i.status !== "paid" ? "Facture marquée réglée ✓" : "Facture remise à régler"); viewInvoice(id); } catch (e) { toast(e.message, true); } };
+  } catch (e) { $("#ivd").innerHTML = `<p class="err-box">${esc(e.message)}</p>`; }
+}
+/* Bloc « Boutique » de l'accueil */
+async function drawHomeShop() {
+  const box = $("#homeShop"); if (!box) return;
+  const st = (S.me.shopify || {})[S.shop.id]; const rt = S.rt;
+  if (!st?.connected) { box.innerHTML = ""; return; }
+  try {
+    const [o, inv] = await Promise.all([api(`/api/shops/${S.shop.id}/orders?q=`), api(`/api/shops/${S.shop.id}/invoices`).catch(() => [])]);
+    if (rt !== S.rt) return;
+    o.orders.forEach(x => S.orders[x.id] = x);
+    const today = o.orders.filter(x => dayLabel(x.created) === "Aujourd'hui" && !x.cancelled);
+    const todo = o.orders.filter(x => !x.closed && !x.cancelled && x.fulfillment === "UNFULFILLED");
+    const due = inv.filter(i => i.status !== "paid");
+    box.innerHTML = `<div class="shp home-shop">
+      <a class="sh-kpi" href="#commandes"><span>Commandes aujourd'hui</span><b>${today.length}</b><small>${eur(today.reduce((a, x) => a + Number(x.total), 0))} de ventes</small></a>
+      <a class="sh-kpi" href="#commandes" onclick="S.otab=1"><span>Non traitées</span><b>${todo.length}${o.next && todo.length === o.orders.length ? "+" : ""}</b><small>à expédier</small></a>
+      ${inv.length ? `<a class="sh-kpi ${due.length ? "alert" : ""}" href="#factures"><span>Factures Carlota</span><b>${due.length ? eur(due.reduce((a, i) => a + i.total, 0)) : "À jour"}</b><small>${due.length ? due.length + " à régler · " + esc(due[0].ref) : "tout est réglé"}</small></a>` : ""}
+      <div class="sh-card home-last"><div class="home-last-h"><b>Dernières commandes</b><a href="#commandes">Tout voir</a></div>${o.orders.slice(0, 3).map(orderRow).join("") || `<p class="sh-empty">Aucune commande.</p>`}</div></div>`;
+  } catch (e) { box.innerHTML = ""; }
 }
 async function newFolder(btn) {
   btn.disabled = true;

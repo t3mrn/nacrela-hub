@@ -101,30 +101,60 @@ def disconnect(shop_id: int) -> None:
     _tok.pop(shop_id, None)
 
 
-ORDERS_Q = """query($n:Int!,$after:String,$q:String){ orders(first:$n, after:$after, query:$q, sortKey:CREATED_AT, reverse:true){
-  pageInfo{ hasNextPage endCursor }
-  nodes{ id name createdAt displayFinancialStatus displayFulfillmentStatus cancelledAt
+ORDER_FIELDS = """id name createdAt displayFinancialStatus displayFulfillmentStatus cancelledAt closed note
     totalPriceSet{ shopMoney{ amount currencyCode } }
-    customer{ displayName }
-    shippingAddress{ city countryCodeV2 }
-    lineItems(first:5){ nodes{ title quantity variantTitle } }
-    fulfillments(first:3){ trackingInfo(first:1){ number url company } }
-  } } }"""
+    subtotalLineItemsQuantity
+    customer{ displayName email }
+    shippingAddress{ name address1 address2 zip city countryCodeV2 phone }
+    shippingLine{ title }
+    lineItems(first:10){ nodes{ title quantity variantTitle sku originalUnitPriceSet{ shopMoney{ amount } } image{ url(transform:{maxWidth:160,maxHeight:160}) } } }
+    fulfillments(first:3){ trackingInfo(first:1){ number url company } }"""
+ORDERS_Q = "query($n:Int!,$after:String,$q:String){ orders(first:$n, after:$after, query:$q, sortKey:CREATED_AT, reverse:true){ pageInfo{ hasNextPage endCursor } nodes{ " + ORDER_FIELDS + " } } }"
+
+
+def _order(x: dict) -> dict:
+    tr = next((t for f in x["fulfillments"] for t in f["trackingInfo"]), None)
+    a = x.get("shippingAddress") or {}
+    return {
+        "id": x["id"].rsplit("/", 1)[-1], "name": x["name"], "created": x["createdAt"],
+        "total": x["totalPriceSet"]["shopMoney"]["amount"], "currency": x["totalPriceSet"]["shopMoney"]["currencyCode"],
+        "payment": x["displayFinancialStatus"], "fulfillment": x["displayFulfillmentStatus"],
+        "cancelled": bool(x["cancelledAt"]), "closed": bool(x.get("closed")), "note": x.get("note") or "",
+        "qty": x.get("subtotalLineItemsQuantity") or sum(i["quantity"] for i in x["lineItems"]["nodes"]),
+        "shipping": (x.get("shippingLine") or {}).get("title") or "",
+        "customer": (x["customer"] or {}).get("displayName") or a.get("name") or "",
+        "email": (x["customer"] or {}).get("email") or "",
+        "address": {k: a.get(k) or "" for k in ("name", "address1", "address2", "zip", "city", "countryCodeV2", "phone")},
+        "city": a.get("city") or "", "country": a.get("countryCodeV2") or "",
+        "items": [{"t": i["title"], "v": i["variantTitle"], "q": i["quantity"], "sku": i.get("sku") or "",
+                   "price": (i.get("originalUnitPriceSet") or {}).get("shopMoney", {}).get("amount"),
+                   "img": (i.get("image") or {}).get("url")} for i in x["lineItems"]["nodes"]],
+        "tracking": tr,
+    }
 
 
 async def orders(shop_id: int, q: str = "", after: str | None = None, n: int = 50) -> dict:
     d = await gql(shop_id, ORDERS_Q, {"n": n, "after": after, "q": q or None})
     o = d["orders"]
+    return {"orders": [_order(x) for x in o["nodes"]], "next": o["pageInfo"]["endCursor"] if o["pageInfo"]["hasNextPage"] else None}
+
+
+async def orders_by_numbers(shop_id: int, nums: list[int]) -> list[dict]:
+    """Commandes par numéro (#1002…#1066) : recherche par paquets de 40 noms."""
     out = []
-    for x in o["nodes"]:
-        tr = next((t for f in x["fulfillments"] for t in f["trackingInfo"]), None)
-        out.append({
-            "id": x["id"].rsplit("/", 1)[-1], "name": x["name"], "created": x["createdAt"],
-            "total": x["totalPriceSet"]["shopMoney"]["amount"], "currency": x["totalPriceSet"]["shopMoney"]["currencyCode"],
-            "payment": x["displayFinancialStatus"], "fulfillment": x["displayFulfillmentStatus"], "cancelled": bool(x["cancelledAt"]),
-            "customer": (x["customer"] or {}).get("displayName") or "",
-            "city": (x["shippingAddress"] or {}).get("city") or "", "country": (x["shippingAddress"] or {}).get("countryCodeV2") or "",
-            "items": [{"t": i["title"], "v": i["variantTitle"], "q": i["quantity"]} for i in x["lineItems"]["nodes"]],
-            "tracking": tr,
-        })
-    return {"orders": out, "next": o["pageInfo"]["endCursor"] if o["pageInfo"]["hasNextPage"] else None}
+    for i in range(0, len(nums), 40):
+        chunk = nums[i:i + 40]
+        q = " OR ".join(f"name:{n}" for n in chunk)
+        after = None
+        while True:
+            d = await orders(shop_id, q, after, 100)
+            out += d["orders"]
+            if not d["next"]:
+                break
+            after = d["next"]
+    want = {f"#{n}" for n in nums}
+    seen, res = set(), []
+    for o in sorted(out, key=lambda o: o["name"]):
+        if o["name"] in want and o["name"] not in seen:
+            seen.add(o["name"]); res.append(o)
+    return res
