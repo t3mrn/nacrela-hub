@@ -72,7 +72,7 @@ function softRefresh() {
   _soft = setTimeout(() => { if (!$("#sheet").hidden || document.activeElement?.matches("input,textarea,select") && document.activeElement.id !== "q") { S.pending = true; return; } S.pending = false; const y = scrollY; S.soft = true; S.view(); setTimeout(() => { scrollTo(0, y); S.soft = false; }, 30); }, 150);
 }
 /* ---- temps réel : une seule connexion "long-poll" par onglet, le serveur répond dès qu'il y a du nouveau ---- */
-const LIVE = p => /^\/api\/shops\/\d+\/files|^\/api\/journal|^\/api\/scheduled|^\/api\/history/.test(p);
+const LIVE = p => /^\/api\/shops\/\d+\/(files|orders|invoices)|^\/api\/invoices\/\d+\/orders|^\/api\/journal|^\/api\/scheduled|^\/api\/history/.test(p);
 const LV = { v: 0, on: false, fail: 0 };
 async function liveSync() {
   const rt = S.rt; let changed = false;

@@ -156,6 +156,16 @@ class Live:
                 if await cls.check("sched", ("scheduled",), 15, _scheduled_payload,
                                    lambda d: json.dumps(d, sort_keys=True, default=str)):
                     changed = True
+            if tick % 5 == 0:       # commandes Shopify toutes les ~10 s (nouvelle commande, payée, expédiée, archivée)
+                for sh in core.shops():
+                    if not shopify.conf(sh["id"]):
+                        continue
+                    if await cls.check(f"orders{sh['id']}", ("orders", sh["id"], "", None), 8,
+                                       lambda sid=sh["id"]: shopify.orders(sid, "", None),
+                                       lambda d: tuple((o["id"], o["payment"], o["fulfillment"], o["closed"], o["cancelled"]) for o in d["orders"])):
+                        for k in [k for k in _C if k and k[0] in ("orders", "inv")]:
+                            _C.pop(k, None)
+                        changed = True
             if changed:
                 await cls.bump()
             tick += 1
