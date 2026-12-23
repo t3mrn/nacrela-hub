@@ -188,6 +188,13 @@ def create_app_folder(name: str) -> str:
     if SA_EMAIL:
         ud.permissions().create(fileId=f["id"], sendNotificationEmail=False,
                                 body={"type": "user", "role": "writer", "emailAddress": SA_EMAIL}).execute()
+    # l'équipe (Téo, Jules) a aussi accès directement au dossier dans son Google Drive
+    for em in CFG.get("team_emails", ["j.lelay2507@gmail.com"]):
+        try:
+            ud.permissions().create(fileId=f["id"], sendNotificationEmail=True,
+                                    body={"type": "user", "role": "writer", "emailAddress": em}).execute()
+        except Exception as e:  # déjà propriétaire ou adresse invalide : on continue
+            log("share_folder_error", {"email": em, "error": str(e)[:200]})
     return f["id"]
 
 
