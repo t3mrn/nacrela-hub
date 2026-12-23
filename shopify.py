@@ -105,7 +105,7 @@ ORDER_FIELDS = """id name createdAt displayFinancialStatus displayFulfillmentSta
     totalPriceSet{ shopMoney{ amount currencyCode } }
     subtotalLineItemsQuantity
     customer{ displayName email }
-    shippingAddress{ name address1 address2 zip city countryCodeV2 phone }
+    shippingAddress{ name address1 address2 zip city countryCodeV2 }
     shippingLine{ title }
     lineItems(first:10){ nodes{ title quantity variantTitle sku originalUnitPriceSet{ shopMoney{ amount } } image{ url(transform:{maxWidth:160,maxHeight:160}) } } }
     fulfillments(first:3){ trackingInfo(first:1){ number url company } }"""
@@ -124,7 +124,7 @@ def _order(x: dict) -> dict:
         "shipping": (x.get("shippingLine") or {}).get("title") or "",
         "customer": (x["customer"] or {}).get("displayName") or a.get("name") or "",
         "email": (x["customer"] or {}).get("email") or "",
-        "address": {k: a.get(k) or "" for k in ("name", "address1", "address2", "zip", "city", "countryCodeV2", "phone")},
+        "address": {k: a.get(k) or "" for k in ("name", "address1", "address2", "zip", "city", "countryCodeV2")},
         "city": a.get("city") or "", "country": a.get("countryCodeV2") or "",
         "items": [{"t": i["title"], "v": i["variantTitle"], "q": i["quantity"], "sku": i.get("sku") or "",
                    "price": (i.get("originalUnitPriceSet") or {}).get("shopMoney", {}).get("amount"),
