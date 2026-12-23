@@ -5,7 +5,7 @@ SRC=${SRC:-https://raw.githubusercontent.com/t3mrn/nacrela-hub/main}
 H=/opt/nacrela-hub
 STUDIO=${STUDIO:-studio.nacrelastudio.com}
 mkdir -p $H/web/static/logos
-for f in server.py core.py webapp.py web/index.html web/login.html web/static/app.css web/static/app.js web/static/logos/facebook.png web/static/logos/google.png web/static/logos/instagram.png web/static/logos/pinterest.png web/static/logos/threads.png web/static/logos/tiktok.png web/static/logos/x.png web/static/logos/youtube.png ; do
+for f in server.py core.py webapp.py shopify.py web/index.html web/login.html web/static/app.css web/static/app.js web/static/logos/facebook.png web/static/logos/google.png web/static/logos/instagram.png web/static/logos/pinterest.png web/static/logos/threads.png web/static/logos/tiktok.png web/static/logos/x.png web/static/logos/youtube.png ; do
   curl -fsSL "$SRC/$f?$(date +%s)" -o "$H/$f"
 done
 V=$(date +%s); sed -i "s#/static/app.css\"#/static/app.css?v=$V\"#; s#/static/app.js\"#/static/app.js?v=$V\"#" $H/web/index.html $H/web/login.html

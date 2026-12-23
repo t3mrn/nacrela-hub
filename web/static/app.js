@@ -183,7 +183,7 @@ function route() {
   const v = (location.hash || "#bibliotheque").slice(1);
   document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", a.dataset.v === v));
   if (v !== "bibliotheque") $("#selbar").hidden = true;
-  S.rt++; S.view = { bibliotheque: viewLibrary, planning: viewPlanning, publie: viewPublished, comptes: viewAccounts, reglages: viewSettings }[v] || viewLibrary;
+  S.rt++; S.view = { bibliotheque: viewLibrary, planning: viewPlanning, publie: viewPublished, comptes: viewAccounts, reglages: viewSettings, commandes: viewOrders }[v] || viewLibrary;
   $("#view").classList.toggle("fit", v === "planning");
   S.view();
   window.scrollTo(0, 0);
@@ -807,6 +807,15 @@ async function viewSettings() {
         <button class="btn" id="gSave">Enregistrer</button></details>
 
     </div>
+    <div class="card" id="shopifyCard"><div class="card-h"><span class="circle">${ic("link")}</span><h2>Boutique Shopify · ${esc(S.shop.name)}</h2></div>
+      ${(m.shopify || {})[S.shop.id]?.connected ? `<p><span class="chip ok">Connectée</span> ${esc(m.shopify[S.shop.id].name || "")} · <span class="muted">${esc(m.shopify[S.shop.id].domain)}</span></p>
+        <div class="row"><a class="btn primary" href="#commandes">Voir les commandes</a><button class="btn ghost" id="shDis">Déconnecter</button></div>` :
+      `<p class="muted">Relie la boutique pour voir ses commandes et les factures ici. Colle les infos de l'app « Studio » créée dans le Dev Dashboard Shopify (Settings → Credentials).</p>
+        <label for="shDom">Adresse de la boutique</label><input id="shDom" placeholder="xxxx.myshopify.com" autocomplete="off">
+        <label for="shId">ID client</label><input id="shId" autocomplete="off">
+        <label for="shSec">Secret</label><input id="shSec" type="password" autocomplete="off">
+        <button class="btn primary" id="shGo" style="margin-top:10px">Connecter</button>`}
+    </div>
     <div class="card"><div class="card-h"><span class="circle">${ic("edit")}</span><h2>Mon prénom</h2></div><p class="muted">Affiché dans les notifications, le journal et sous les créas que tu ajoutes.</p>
       <div class="row"><input id="mn" value="${esc(WHO_NAME(m.who))}" maxlength="30" style="flex:1;min-width:0"><button class="btn primary" id="mnGo">Enregistrer</button></div></div>
     <div class="card"><div class="card-h"><span class="circle">${ic("clock")}</span><h2>Mon code d'accès</h2></div><p class="muted">${m.has_code ? "Ton code perso est actif." : "Choisis un code facile à retenir pour te connecter (au lieu du long jeton)."} Chacun choisit le sien, il est enregistré chiffré.</p>
@@ -818,11 +827,43 @@ async function viewSettings() {
     <div class="card"><div class="card-h"><span class="circle">${ic("chart")}</span><h2>Journal</h2></div><div id="jr" class="tiny muted">Chargement…</div></div></div></div>`);
   $("#mcpShow").onclick = () => { const i = $("#mcpU"); i.type = i.type === "password" ? "text" : "password"; };
   $("#mcpCp").onclick = async () => { const i = $("#mcpU"); try { await navigator.clipboard.writeText(i.value); toast("Lien copié ✓"); } catch (e) { i.type = "text"; i.select(); toast("Sélectionné : fais Ctrl+C"); } };
+  if ($("#shGo")) $("#shGo").onclick = async () => { const b = $("#shGo"); b.disabled = true; try { const r = await api(`/api/shops/${S.shop.id}/shopify`, { method: "POST", json: { domain: $("#shDom").value, client_id: $("#shId").value, client_secret: $("#shSec").value } }); toast(`${r.name} connectée ✓`); viewSettings(); } catch (e) { toast(e.message, true); b.disabled = false; } };
+  if ($("#shDis")) $("#shDis").onclick = async () => { try { await api(`/api/shops/${S.shop.id}/shopify`, { method: "POST", json: { disconnect: true } }); toast("Déconnectée"); viewSettings(); } catch (e) { toast(e.message, true); } };
   $("#mnGo").onclick = async () => { try { const r = await api("/api/my-name", { method: "POST", json: { name: $("#mn").value } }); S.me.names = r.names; S.whoName = WHO_NAME(S.me.who); toast("Prénom enregistré ✓"); } catch (e) { toast(e.message, true); } };
   $("#mcGo").onclick = async () => { try { await api("/api/my-code", { method: "POST", json: { code: $("#mc").value } }); toast("Code enregistré ✓"); $("#mc").value = ""; } catch (e) { toast(e.message, true); } };
   $("#gSave").onclick = async () => { try { await api("/api/google/client", { method: "POST", json: { client_id: $("#gid").value, client_secret: $("#gsec").value } }); toast("Enregistré"); viewSettings(); } catch (e) { toast(e.message, true); } };
-  try { const j = await api("/api/journal"); const AF = { login: "connexion", login_fail: "connexion refusée", upload: "import de créa", publish: "publication", scheduled_cancel: "publication annulée", google_connected: "Google connecté", google_client_set: "accès Google configuré", code_changed: "code d'accès changé", create_shop: "boutique ajoutée", drive_rename: "créa renommée", drive_delete: "créa supprimée", drive_move: "créa déplacée", drive_create_folder: "dossier créé", shop_folder: "dossier de boutique créé", web_error: "erreur" };
+  try { const j = await api("/api/journal"); const AF = { login: "connexion", login_fail: "connexion refusée", upload: "import de créa", publish: "publication", scheduled_cancel: "publication annulée", google_connected: "Google connecté", google_client_set: "accès Google configuré", shopify_connected: "Shopify connecté", shopify_disconnected: "Shopify déconnecté", code_changed: "code d'accès changé", create_shop: "boutique ajoutée", drive_rename: "créa renommée", drive_delete: "créa supprimée", drive_move: "créa déplacée", drive_create_folder: "dossier créé", shop_folder: "dossier de boutique créé", web_error: "erreur" };
     $("#jr").innerHTML = j.slice(0, 40).map(r => `<div>${fmtDate(r.ts)} · <b>${esc(WHO_NAME(r.who))}</b> · ${esc(AF[r.action] || r.action)}</div>`).join("") || "Vide."; } catch (e) { $("#jr").textContent = e.message; }
+}
+const PAY = { PAID: ["Payée", "ok"], PENDING: ["En attente", "warn"], AUTHORIZED: ["Autorisée", "warn"], PARTIALLY_PAID: ["Payée en partie", "warn"], REFUNDED: ["Remboursée", "muted"], PARTIALLY_REFUNDED: ["Remb. en partie", "muted"], VOIDED: ["Annulée", "muted"], EXPIRED: ["Expirée", "muted"] };
+const FUL = { FULFILLED: ["Expédiée", "ok"], UNFULFILLED: ["À expédier", "warn"], PARTIALLY_FULFILLED: ["Exp. en partie", "warn"], IN_PROGRESS: ["En cours", "warn"], ON_HOLD: ["En pause", "muted"], SCHEDULED: ["Programmée", "muted"], RESTOCKED: ["Restockée", "muted"] };
+async function viewOrders() {
+  const st = (S.me.shopify || {})[S.shop.id];
+  render(head("Commandes", st?.connected ? `Toutes les commandes de ${esc(st.name || S.shop.name)}, les plus récentes en premier.` : "Relie d'abord la boutique Shopify.", `<button class="btn icon" onclick="reload()" aria-label="Actualiser">${ic("refresh")}</button>`) +
+    (st?.connected ? `<div class="row ord-tools"><div class="search">${ic("search")}<input id="oq" type="search" placeholder="N°, client, e-mail…" autocomplete="off"></div>
+      <select id="of" aria-label="Filtre"><option value="">Toutes</option><option value="fulfillment_status:unfulfilled">À expédier</option><option value="financial_status:pending">Paiement en attente</option><option value="financial_status:refunded">Remboursées</option></select></div>
+      <div id="ol" class="list">${'<div class="skel" style="height:64px"></div>'.repeat(6)}</div><div id="omore"></div>`
+    : `<div class="card"><p class="muted">Aucune boutique Shopify reliée à ${esc(S.shop.name)}.</p><a class="btn primary" href="#reglages">Connecter Shopify</a></div>`));
+  if (!st?.connected) return;
+  let rt = S.rt, t;
+  const load = async (after) => {
+    const q = [$("#oq").value.trim(), $("#of").value].filter(Boolean).join(" ");
+    try {
+      const d = await api(`/api/shops/${S.shop.id}/orders?q=${encodeURIComponent(q)}${after ? "&after=" + encodeURIComponent(after) : ""}`);
+      if (rt !== S.rt) return;
+      const html = d.orders.map(o => { const p = PAY[o.payment] || [o.payment, "muted"], f = o.cancelled ? ["Annulée", "muted"] : (FUL[o.fulfillment] || [o.fulfillment, "muted"]);
+        return `<div class="ord"><div class="ord-a"><b>${esc(o.name)}</b><small>${fmtDate(o.created)}</small></div>
+          <div class="ord-b"><span>${esc(o.customer || "—")}</span><small>${o.items.map(i => `${i.q}× ${esc(i.t)}${i.v ? " · " + esc(i.v) : ""}`).join(", ")}</small></div>
+          <div class="ord-c"><span class="chip ${p[1]}">${p[0]}</span><span class="chip ${f[1]}">${f[0]}</span></div>
+          <b class="ord-t">${Number(o.total).toLocaleString("fr-FR", { style: "currency", currency: o.currency })}</b></div>`; }).join("");
+      if (after) $("#ol").insertAdjacentHTML("beforeend", html); else $("#ol").innerHTML = html || `<p class="muted">Aucune commande.</p>`;
+      $("#omore").innerHTML = d.next ? `<button class="btn" id="omb">Voir plus</button>` : "";
+      if (d.next) $("#omb").onclick = () => load(d.next);
+    } catch (e) { $("#ol").innerHTML = `<p class="err-box">${esc(e.message)}</p>`; }
+  };
+  $("#oq").oninput = () => { clearTimeout(t); t = setTimeout(() => load(), 350); };
+  $("#of").onchange = () => load();
+  load();
 }
 async function newFolder(btn) {
   btn.disabled = true;

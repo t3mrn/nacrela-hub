@@ -20,6 +20,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 import core
+import shopify
 
 WEB = Path(__file__).parent / "web"
 COOKIE = "nh_sid"
@@ -278,6 +279,7 @@ async def me(req: Request):
         "sa_email": core.SA_EMAIL, "redirect_uri": f"https://{core.STUDIO_DOMAIN}/google/callback",
         "mcp_url": f"https://{core.DOMAIN}/mcp",
         "mcp_personal": f"https://{core.DOMAIN}/mcp?token={core.TOKENS.get(core.WHO.get(), '')}", "has_code": core.WHO.get() in _codes(),
+        "shopify": {s["id"]: shopify.status(s["id"]) for s in core.shops()},
     })
 
 
@@ -506,6 +508,34 @@ async def shop_new_folder(req: Request):
 
 
 @guard
+async def shopify_connect(req: Request):
+    b = await req.json()
+    sid = _sid(req)
+    if b.get("disconnect"):
+        shopify.disconnect(sid)
+        core.log("shopify_disconnected", {"shop": sid})
+        return JSONResponse({"ok": True})
+    if not all((b.get(k) or "").strip() for k in ("domain", "client_id", "client_secret")):
+        return JSONResponse({"error": "Remplis l'adresse, l'ID client et le secret"}, status_code=400)
+    try:
+        r = await shopify.connect(sid, b["domain"], b["client_id"], b["client_secret"])
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    core.log("shopify_connected", {"shop": sid, "store": r["domain"]})
+    return JSONResponse({"ok": True, **r})
+
+
+@guard
+async def shopify_orders(req: Request):
+    sid = _sid(req)
+    q, after = req.query_params.get("q", ""), req.query_params.get("after") or None
+    try:
+        return JSONResponse(await cached(("orders", sid, q, after), 30, lambda: shopify.orders(sid, q, after)))
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
+@guard
 async def set_my_code(req: Request):
     b = await req.json()
     code = str(b.get("code", "")).strip()
@@ -633,6 +663,8 @@ routes = [
     Route("/api/shops/{sid:int}/stats", stats),
     Route("/api/shops/{sid:int}/connect", connect_url, methods=["POST"]),
     Route("/api/shops/{sid:int}/new-folder", shop_new_folder, methods=["POST"]),
+    Route("/api/shops/{sid:int}/shopify", shopify_connect, methods=["POST"]),
+    Route("/api/shops/{sid:int}/orders", shopify_orders),
     Route("/api/media/{fid}", media),
     Route("/api/thumb/{fid}", thumb),
     Route("/api/files/{fid}/rename", rename_file, methods=["POST"]),
