@@ -699,3 +699,5 @@ input[type=checkbox]:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(20,18,
 .hw-d.today:not(.sel) i:not(.z){background:#e0457b;color:#fff}
 .hw-d.sel.today span{color:#ff8db5!important}
 .hw-d{transition:background .2s,color .2s,box-shadow .2s,transform .12s}.hw-d:active{transform:scale(.94)}
+/* plein écran : la vidéo entière, jamais rognée */
+video:fullscreen,video:-webkit-full-screen{object-fit:contain!important;background:#000!important;border-radius:0!important;max-height:none!important;width:100%!important;height:100%!important}
