@@ -1169,7 +1169,7 @@ function crSteps(n) {
 }
 function crMulti1() {
   const c = crState();
-  return `<section class="cr-multi">${crSteps(1)}
+  return `<section class="cr-multi cr-s1">${crSteps(1)}
     <h2 class="cr-big">Une pub qui a marché.<br><em>On en fait un multivers.</em></h2>
     <div class="cr-narrow">${crDropzone(true)}
     <div class="cr-foot"><span></span><button class="btn primary cr-go" ${c.files.length ? "" : "disabled"} onclick="crState().step=2;drawCreatives();scrollTo(0,0)">Choisir les univers →</button></div></div></section>`;
