@@ -1244,7 +1244,7 @@ function crMine() {
   const f = crState().filter || "all";
   return `<div class="cr-chips cr-filters">${[["all", "Toutes"], ["iter", "Créations"], ["multi", "Multivers"], ["todo", "À valider"], ["prete", "Prêtes"]].map(([k, l]) => `<button class="cr-chip ${k === f ? "on" : ""}" aria-pressed="${k === f}" onclick="crState().filter='${k}';crLoad()">${l}</button>`).join("")}</div>
     <div id="crList">${crEmpty()}</div>
-    <div class="row cr-center" style="margin-top:16px"><button class="btn" onclick="crTab('iter')">Itérer une pub</button><button class="btn primary" onclick="crTab('multi')">Nouveau multivers</button></div>`;
+    <div class="row cr-center" style="margin-top:16px"><button class="btn" onclick="crTab('iter')">Créer une créa</button><button class="btn primary" onclick="crTab('multi')">Nouveau multivers</button></div>`;
 }
 const CR_ST = { attente_script: ["Script en préparation", "wait"], script_pret: ["À valider", "todo"], en_cours: ["Génération en cours", "run"], prete: ["Prête", "ok"], echec: ["Échec", "err"] };
 let _crTimer = 0;
