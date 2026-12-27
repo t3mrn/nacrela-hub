@@ -917,3 +917,22 @@ textarea.cr-field{resize:vertical}.cr-load{display:flex;align-items:center;color
 .cr-tag i{width:8px;height:8px;border-radius:50%}.cr-tag.add{background:none;border:1px dashed #D9A7B6;color:#B42A5C;cursor:pointer}
 .cr-launch{height:50px;padding:0 24px;border:0;color:#fff;background:linear-gradient(135deg,#E0428F,#B42A5C);box-shadow:0 10px 26px rgba(224,66,143,.35)}
 .cr-filters{margin-bottom:16px}
+/* ===== Coque façon Shopify : fond sombre, panneau clair arrondi à droite (ordinateur) ===== */
+@media (min-width:760px){
+  body{background:#171315}
+  body::before{display:none}
+  .app{gap:0;padding:8px 0 0 0;min-height:100vh}
+  .side{width:236px;top:8px;height:calc(100vh - 8px);background:transparent;border:0;box-shadow:none;border-radius:0;padding:10px 12px 14px;color:#EDE7E5}
+  .logo-btn{border-bottom-color:rgba(255,255,255,.08);color:#fff;border-radius:12px}
+  .logo-btn:hover{background:rgba(255,255,255,.05)}
+  .logo small,.logo-btn .ic{color:#9C9396}
+  #nav a{height:40px;border-radius:10px;color:#D4CCCE;font-size:14.5px}
+  #nav a:hover{background:rgba(255,255,255,.07);color:#fff}
+  #nav a.on{background:rgba(255,255,255,.13);color:#fff;box-shadow:none}
+  #nav .badge{background:#E0428F;color:#fff}
+  #nav .newtag{background:rgba(224,66,143,.22);color:#FF9CC6}
+  .acct-btn{background:rgba(255,255,255,.06);border-color:transparent;color:#fff;border-radius:12px}
+  .acct-btn:hover{background:rgba(255,255,255,.11);box-shadow:none}
+  .acct-btn .me-txt small,.acct-btn .ic{color:#9C9396}
+  .view{min-height:calc(100vh - 8px);box-sizing:border-box;border:0;border-radius:18px 0 0 0;background:#FAF7F5;box-shadow:none;padding:24px clamp(20px,2.6vw,40px) 48px}
+}
