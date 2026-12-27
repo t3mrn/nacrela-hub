@@ -966,3 +966,8 @@ textarea.cr-field{resize:vertical}.cr-load{display:flex;align-items:center;color
   #nav a.nav-set{margin-top:auto}
   .acct-btn{margin-top:4px;height:48px}
 }
+/* Barre latérale fixe : elle ne remonte plus en bas de page (ordinateur) */
+@media (min-width:760px){
+  .side{position:fixed;left:0;top:8px;bottom:8px;height:auto}
+  .app{padding-left:236px}
+}
