@@ -1342,7 +1342,9 @@ function crCard(x, kie, open, claude) {
       <div class="crl-top"><span class="crl-chip ${cls}">${lab}</span><span class="crl-w">${esc(x.world_name)}</span>${x.status !== "en_cours" ? `<button class="crl-del" aria-label="Supprimer" onclick="crDel(${x.id})">${ic("trash")}</button>` : ""}</div>
       <b class="crl-t">${esc(x.product?.title || "Produit")} · ${esc(x.market || "")}${x.perso_name ? ` · ${esc(x.perso_name)}` : ""}</b>
       <small class="muted">${x.kind === "multi" ? `D’après « ${esc(x.src_name || "pub")} »` : "Ton idée"} · ${fmtDate(x.ts)}</small>
-      ${x.note ? `<small class="crl-note">« ${esc(x.note)} »</small>` : ""}${body}</div></article>`;
+      ${x.note ? `<small class="crl-note">« ${esc(x.note)} »</small>` : ""}
+      ${x.kind !== "multi" && (x.status === "attente_script" || x.status === "script_pret" || x.status === "echec") ? `<details class="crl-script crl-ideaedit" data-id="i${x.id}"><summary>Modifier mon idée</summary><textarea class="cr-field" id="cri${x.id}" rows="5">${esc(x.note || "")}</textarea>
+        <button class="btn sm" onclick="crIdeaSave(${x.id})">${claude ? "Enregistrer et réécrire le script" : "Enregistrer"}</button></details>` : ""}${body}</div></article>`;
 }
 async function crPersos() {
   const box = $("#crPersos"); if (!box) return;
@@ -1362,6 +1364,7 @@ async function crPersoAdd(inp) {
   try { const r = await crUpload("/api/persos", fd, () => {}); crState().perso = r.id; toast(`Perso « ${r.name} » ajouté ✓`); crPersos(); } catch (e) { toast(e.message, true); }
 }
 async function crPersoDel(id) { if (!confirm("Supprimer ce perso ?")) return; try { await api("/api/persos", { method: "POST", json: { remove: id } }); if (crState().perso === id) crState().perso = 0; crPersos(); } catch (e) { toast(e.message, true); } }
+async function crIdeaSave(id) { try { await api(`/api/creas/${id}/idea`, { method: "POST", json: { note: $("#cri" + id).value } }); toast("Idée modifiée ✓ Claude réécrit le script"); setTimeout(crLoad, 1500); } catch (e) { toast(e.message, true); } }
 async function crRewrite(id, ask) {
   const extra = ask ? prompt("Une retouche à demander à Claude ? (facultatif)", "") : "";
   if (extra === null) return;

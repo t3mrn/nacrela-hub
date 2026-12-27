@@ -914,6 +914,23 @@ async def claude_api(req: Request):
 
 
 @guard
+async def crea_idea(req: Request):
+    """Modifier l'idée de départ d'une créa, puis Claude réécrit le script."""
+    b = await req.json()
+    cid = int(req.path_params["cid"])
+    r = crea.get(cid)
+    note = str(b.get("note", "")).strip()[:4000]
+    if not r or r["status"] in ("en_cours", "prete"):
+        return JSONResponse({"error": "Impossible de modifier cette créa"}, status_code=400)
+    if len(note) < 10:
+        return JSONResponse({"error": "Décris ton idée en quelques mots"}, status_code=400)
+    crea._set(cid, note=note)
+    if crea.claude_key():
+        asyncio.get_running_loop().create_task(crea.write_script(cid))
+    return JSONResponse({"ok": True})
+
+
+@guard
 async def crea_rewrite(req: Request):
     if not crea.claude_key():
         return JSONResponse({"error": "Ajoute la clé Claude (Anthropic) dans Réglages"}, status_code=400)
@@ -1080,6 +1097,7 @@ routes = [
     Route("/api/persos", persos_api, methods=["GET", "POST"]),
     Route("/api/claude", claude_api, methods=["GET", "POST"]),
     Route("/api/creas/{cid:int}/rewrite", crea_rewrite, methods=["POST"]),
+    Route("/api/creas/{cid:int}/idea", crea_idea, methods=["POST"]),
     Route("/api/persos/{pid:int}/img/{n:int}", perso_img),
     Route("/api/shops/{sid:int}/creas", creas_list),
     Route("/api/shops/{sid:int}/creas/new", creas_new, methods=["POST"]),
