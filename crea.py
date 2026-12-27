@@ -97,7 +97,7 @@ def del_perso(pid: int) -> None:
 
 def duration(path: Path) -> float:
     import re
-    r = subprocess.run([ffmpeg(), "-i", str(path)], capture_output=True, text=True, timeout=60)
+    r = subprocess.run(stdin=subprocess.DEVNULL, args=[ffmpeg(), "-nostdin", "-i", str(path)], capture_output=True, text=True, timeout=60)
     m = re.search(r"Duration: (\d+):(\d+):([\d.]+)", r.stderr)
     return int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3]) if m else 0.0
 
@@ -147,7 +147,7 @@ def ffmpeg() -> str:
 def make_sheet(src: Path) -> None:
     """Planche de contrôle de la pub de départ (1 image/s, 30 premières secondes) pour que Claude la voie."""
     out = src.with_suffix(".jpg")
-    subprocess.run([ffmpeg(), "-y", "-loglevel", "error", "-t", "30", "-i", str(src), "-vf",
+    subprocess.run(stdin=subprocess.DEVNULL, args=[ffmpeg(), "-nostdin", "-y", "-loglevel", "error", "-t", "30", "-i", str(src), "-vf",
                     "fps=1,scale=200:-2,tile=6x5:padding=4:color=black", "-frames:v", "1", "-q:v", "4", str(out)],
                    timeout=180, check=False)
 
@@ -270,9 +270,14 @@ async def _muse_input(r: dict, prod: dict, key: str) -> dict:
         raise ValueError("Il faut une vidéo de référence pour l'UGC")
     dur = int(r["dur"] or MUSE_MAX)
     ref = DIR / f"ref_{r['id']}.mp4"
-    await run_in_threadpool(lambda: subprocess.run(
-        [ffmpeg(), "-y", "-loglevel", "error", "-i", str(src), "-t", str(dur), "-vf", "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=30",
-         "-c:v", "libx264", "-crf", "20", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(ref)], timeout=300, check=True))
+    def trim():
+        rr = subprocess.run(stdin=subprocess.DEVNULL, args=[ffmpeg(), "-nostdin", "-y", "-loglevel", "error", "-i", str(src), "-t", str(dur), "-map", "0:v:0", "-map", "0:a:0?",
+                             "-vf", "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=30,format=yuv420p",
+                             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "2", "-b:a", "128k",
+                             "-movflags", "+faststart", str(ref)], timeout=300, capture_output=True, text=True)
+        if rr.returncode != 0 or not ref.is_file():
+            raise ValueError("Préparation de la vidéo de référence impossible : " + (rr.stderr or "").strip()[-200:])
+    await run_in_threadpool(trim)
     imgs = [await _upload(Path(x), key, "studio") for x in p["images"][:3] if Path(x).is_file()]
     imgs += [await _upload(Path(x), key, "studio") for x in json.loads(r.get("pimgs") or "[]")[:max(0, 5 - len(imgs))] if Path(x).is_file()]
     if prod.get("image", "").startswith("https://") and len(imgs) < 5:
@@ -503,7 +508,7 @@ def _img_b64(path: str, max_px: int = 1024):
     import tempfile
     out = Path(tempfile.mkstemp(suffix=".jpg", dir=DIR)[1])
     try:
-        subprocess.run([ffmpeg(), "-y", "-loglevel", "error", "-i", path, "-vf", f"scale='min({max_px},iw)':-2", "-frames:v", "1",
+        subprocess.run(stdin=subprocess.DEVNULL, args=[ffmpeg(), "-nostdin", "-y", "-loglevel", "error", "-i", path, "-vf", f"scale='min({max_px},iw)':-2", "-frames:v", "1",
                         "-q:v", "4", str(out)], timeout=60, check=True)
         return base64.b64encode(out.read_bytes()).decode()
     except Exception:
