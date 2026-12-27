@@ -974,3 +974,70 @@ textarea.cr-field{resize:vertical}.cr-load{display:flex;align-items:center;color
 @media (min-width:760px){#nav a .ic{width:18px;height:18px;stroke-width:1.5}}
 @media (max-width:759px){#nav a .ic{stroke-width:1.4}}
 .cr-lang{color:var(--muted);font-weight:400;font-size:13.5px}
+/* ===== Multivers en mode galaxie ===== */
+#gxSky{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;display:none}
+body.galaxy #gxSky{display:block}
+@media (min-width:760px){body.galaxy #gxSky{left:236px;top:8px;width:calc(100vw - 244px);height:calc(100vh - 16px);border-radius:18px}}
+body.galaxy .view{position:relative;z-index:1;background:transparent!important;color:#ECE8F6}
+body.galaxy .view .head h1,body.galaxy .view h2{color:#fff}
+body.galaxy .view .muted,body.galaxy .view .cr-hint{color:rgba(236,232,246,.62)}
+body.galaxy .cr-tabs{background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+body.galaxy .cr-tabs button{color:rgba(236,232,246,.75)}
+body.galaxy .cr-tabs button.on{background:#fff;color:#14111C}
+body.galaxy .cr-multi{background:transparent;padding-left:0;padding-right:0}
+body.galaxy .cr-big{color:#fff;text-shadow:0 2px 30px rgba(150,110,255,.35)}
+body.galaxy .cr-big em{background:linear-gradient(90deg,#C9B6FF,#FF9CC6 55%,#9FD2FF);-webkit-background-clip:text;background-clip:text;color:transparent}
+body.galaxy .cr-stepper li{background:rgba(255,255,255,.07);color:rgba(236,232,246,.6)}
+body.galaxy .cr-stepper li.done{background:rgba(110,231,160,.12);color:#7EE6A8}
+body.galaxy .cr-stepper li.cur{background:#fff;color:#14111C}
+/* étape 1 : zone de dépôt en verre + anneau */
+body.galaxy .cr-multi .cr-drop{position:relative;z-index:1;background:rgba(20,16,36,.55);border:1px solid rgba(190,170,255,.35);box-shadow:0 0 0 1px rgba(255,255,255,.04),0 0 40px rgba(140,100,255,.25),inset 0 0 30px rgba(140,100,255,.12);backdrop-filter:blur(6px);padding:44px 18px}
+body.galaxy .cr-multi .cr-drop:hover,body.galaxy .cr-multi .cr-drop.over{background:rgba(30,24,52,.7);border-color:rgba(255,156,198,.7);box-shadow:0 0 60px rgba(224,66,143,.35)}
+body.galaxy .cr-multi .cr-drop b{color:#fff}
+body.galaxy .cr-up{background:rgba(255,255,255,.1);color:#FF9CC6;box-shadow:0 0 24px rgba(224,66,143,.4)}
+#gxRing{position:absolute;left:-8%;top:-30%;width:116%;height:160%;pointer-events:none;z-index:2}
+body.galaxy .cr-multi .cr-files .cr-file{background:rgba(255,255,255,.08);color:#fff}
+body.galaxy .cr-foot{border-top-color:rgba(255,255,255,.1)}
+body.galaxy .cr-foot b{color:#fff}
+body.galaxy .cr-go,body.galaxy .cr-launch{background:linear-gradient(135deg,#8F6BFF,#E0428F);color:#fff;border:0;box-shadow:0 0 30px rgba(160,110,255,.45)}
+body.galaxy .cr-go[disabled]{background:rgba(255,255,255,.1);box-shadow:none;color:rgba(255,255,255,.45)}
+body.galaxy .btn.ghost{color:#ECE8F6}
+body.galaxy .btn.ghost:hover{background:rgba(255,255,255,.08)}
+/* étape 2 : cartes néon */
+body.galaxy .cr-src{background:rgba(255,255,255,.07);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+body.galaxy .cr-worlds{grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:16px}
+body.galaxy .cr-world{--g1:#9F7BFF;--g2:#FF6FB1;background:#0E0B18;color:#fff;border:0;border-radius:20px;box-shadow:0 0 0 1px rgba(255,255,255,.06);isolation:isolate;transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
+body.galaxy .cr-world::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:2px;background:linear-gradient(160deg,var(--g1),var(--g2));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:.35;transition:opacity .25s;z-index:3;pointer-events:none}
+body.galaxy .cr-world:hover{transform:translateY(-4px) scale(1.035);box-shadow:0 0 34px -4px var(--g1),0 0 60px -18px var(--g2)}
+body.galaxy .cr-world:hover::before{opacity:.85}
+body.galaxy .cr-world.on{box-shadow:0 0 30px -6px var(--g1),0 0 54px -16px var(--g2)}
+body.galaxy .cr-world.on::before{opacity:1}
+body.galaxy .cr-art{aspect-ratio:3/4;position:relative;overflow:hidden}
+body.galaxy .cr-art::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 45%,rgba(8,6,14,.92))}
+body.galaxy .cr-art svg{width:64px;height:64px;filter:drop-shadow(0 0 12px rgba(255,255,255,.5));animation:gxFloat 5s ease-in-out infinite}
+body.galaxy .cr-wt{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:12px 14px 14px}
+body.galaxy .cr-wt small{color:rgba(236,232,246,.7)}
+body.galaxy .cr-tick{background:var(--g1);color:#fff;box-shadow:0 0 14px var(--g1);z-index:4}
+body.galaxy .cr-own{background:rgba(255,255,255,.04);border:1.5px dashed rgba(190,170,255,.4);color:#fff}
+body.galaxy .cr-own::before{display:none}
+body.galaxy .cr-own .cr-field{background:rgba(255,255,255,.06);color:#fff;border-color:rgba(255,255,255,.12)}
+body.galaxy .cr-bar{background:rgba(18,14,30,.72);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1),0 10px 40px rgba(0,0,0,.4);color:rgba(236,232,246,.7)}
+body.galaxy .cr-bar b{color:#fff}
+/* étape 3 : carte en verre */
+body.galaxy .cr-final{background:rgba(18,14,30,.62);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1),0 0 60px rgba(120,90,255,.18);backdrop-filter:blur(10px);color:#ECE8F6}
+body.galaxy .cr-final .cr-lbl{color:rgba(236,232,246,.8)}
+body.galaxy .cr-final .cr-select,body.galaxy .cr-final .cr-field{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.14);color:#fff}
+body.galaxy .cr-final .cr-select .ic{color:rgba(255,255,255,.7)}
+body.galaxy .cr-final .cr-field::placeholder{color:rgba(236,232,246,.45)}
+body.galaxy .cr-tag{background:rgba(255,255,255,.08);color:#fff}
+body.galaxy .cr-tag.add{border-color:rgba(190,170,255,.45);color:#C9B6FF}
+body.galaxy .cr-final .cr-hint b{color:#fff}
+/* entrées animées (seulement au changement d'étape) */
+.cr-multi.enter .cr-stepper,.cr-multi.enter .cr-big,.cr-multi.enter .cr-lead,.cr-multi.enter .cr-row,.cr-multi.enter .cr-narrow,.cr-multi.enter .cr-final{animation:gxIn .7s cubic-bezier(.2,.8,.2,1) both}
+.cr-multi.enter .cr-big{animation-delay:.08s}.cr-multi.enter .cr-lead{animation-delay:.16s}.cr-multi.enter .cr-narrow,.cr-multi.enter .cr-final{animation-delay:.24s}
+.cr-multi.enter .cr-world{animation:gxCard .8s cubic-bezier(.2,.8,.2,1) both}
+.cr-multi.enter .cr-world:nth-child(2){animation-delay:.05s}.cr-multi.enter .cr-world:nth-child(3){animation-delay:.1s}.cr-multi.enter .cr-world:nth-child(4){animation-delay:.15s}.cr-multi.enter .cr-world:nth-child(5){animation-delay:.2s}.cr-multi.enter .cr-world:nth-child(6){animation-delay:.25s}.cr-multi.enter .cr-world:nth-child(7){animation-delay:.3s}.cr-multi.enter .cr-world:nth-child(8){animation-delay:.35s}.cr-multi.enter .cr-world:nth-child(9){animation-delay:.4s}.cr-multi.enter .cr-world:nth-child(10){animation-delay:.45s}.cr-multi.enter .cr-world:nth-child(11){animation-delay:.5s}.cr-multi.enter .cr-world:nth-child(12){animation-delay:.55s}.cr-multi.enter .cr-world:nth-child(13){animation-delay:.6s}
+@keyframes gxIn{from{opacity:0;transform:translateY(18px);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}
+@keyframes gxCard{from{opacity:0;transform:translateY(40px) scale(.86) rotateX(18deg);filter:blur(10px)}to{opacity:1;transform:none;filter:none}}
+@keyframes gxFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@media (prefers-reduced-motion:reduce){.cr-multi.enter *{animation:none!important}body.galaxy .cr-art svg{animation:none}}

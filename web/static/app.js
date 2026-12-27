@@ -1030,6 +1030,7 @@ const CR_WORLDS = [
   ["tableau", "Tableau blanc", "Une main qui dessine au feutre", "#9CC9A8", "#4F8A63", "M12 16h32v22H12zM18 30l6-6 5 4 9-8"],
   ["grille", "Monde bleu quadrillé", "3D dans un monde bleu quadrillé", "#6FB6E8", "#2C64B5", "M12 20h32M12 28h32M12 36h32M20 12v32M28 12v32M36 12v32"]
 ];
+const CR_NEON = [["#FF9A5C", "#FF4FA0"], ["#FFB86B", "#FF7A45"], ["#FFD54A", "#FF8A3D"], ["#5CFF9A", "#22C1C3"], ["#7AA8FF", "#B06BFF"], ["#4FE3FF", "#3D7BFF"], ["#C77DFF", "#FF5FD2"], ["#5C8DFF", "#A64DFF"], ["#FF5FA8", "#FF9CDA"], ["#E9E2D0", "#9F8BFF"], ["#7CFFB2", "#4FD1FF"], ["#4FB8FF", "#2F6BFF"]];
 const CR_SEC = 13, CR_PER_S = 6; /* Muse 2 : 6 crédits/s, 13 s max par génération */
 function crState() {
   if (!S.cr || S.cr.shop !== S.shop.id) S.cr = { shop: S.shop.id, tab: S.cr?.tab || "iter", step: 1, lang: "de", fmt: "9:16", market: "Allemagne", product: "", files: [], worlds: new Set(["ugc", "micro", "clay"]), custom: "", note: "", products: null, perr: "" };
@@ -1137,7 +1138,7 @@ function crMulti2() {
   return `<section class="cr-multi">${crSteps(2)}
     <div class="cr-row"><div><h2 class="cr-big">Choisis les <em>univers</em></h2><p class="muted cr-lead">Chaque univers choisi donne une nouvelle pub à tester.</p></div>
     ${f ? `<div class="cr-src"><i></i><span><small>PUB DE DÉPART</small><b>${esc(f.name)}</b></span><button class="btn ghost sm" onclick="crState().step=1;drawCreatives()">Changer</button></div>` : ""}</div>
-    <div class="cr-worlds">${CR_WORLDS.map(([id, name, desc, c1, c2, d]) => `<button type="button" class="cr-world ${c.worlds.has(id) ? "on" : ""}" aria-pressed="${c.worlds.has(id)}" onclick="crKeep();crWorld('${id}')">
+    <div class="cr-worlds">${CR_WORLDS.map(([id, name, desc, c1, c2, d], wi) => `<button type="button" class="cr-world ${c.worlds.has(id) ? "on" : ""}" style="--g1:${CR_NEON[wi % CR_NEON.length][0]};--g2:${CR_NEON[wi % CR_NEON.length][1]}" aria-pressed="${c.worlds.has(id)}" onclick="crKeep();crWorld('${id}')">
         <span class="cr-art" style="background:linear-gradient(150deg,${c1},${c2})"><svg viewBox="0 0 56 56"><path d="${d}"/></svg></span>${c.worlds.has(id) ? `<span class="cr-tick">${ic("check")}</span>` : ""}
         <span class="cr-wt"><b>${name}</b><small>${desc}</small></span></button>`).join("")}
       <div class="cr-world cr-own"><b>Ton univers</b><label class="cr-hint" for="crCustom">En tes mots</label><textarea id="crCustom" class="cr-field" rows="4" placeholder="Une pub en ASMR, un faux JT, un film de casse…" oninput="crState().custom=this.value">${esc(c.custom)}</textarea></div>
@@ -1203,3 +1204,74 @@ function crPick(e, btn, kind) {
   m.style.top = (room >= h || r.top < h ? r.bottom + 6 : r.top - h - 6) + "px";
 }
 addEventListener("scroll", () => { const m = $("#acctMenu"); if (m && !m.hidden && m.dataset.for) m.hidden = true; }, { passive: true });
+
+/* ===== Multivers : fond galaxie (étoiles qui scintillent, nébuleuses), anneau de particules, effet « warp » entre les étapes ===== */
+const GX = { cv: null, ctx: null, stars: [], warp: 0, raf: 0, ring: null, t0: 0 };
+function gxReduce() { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; } }
+function gxEnsure() {
+  if (GX.cv) return;
+  const cv = document.createElement("canvas"); cv.id = "gxSky"; cv.setAttribute("aria-hidden", "true");
+  document.body.prepend(cv); GX.cv = cv; GX.ctx = cv.getContext("2d");
+  const fit = () => { const r = cv.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); cv.width = Math.max(1, r.width * d); cv.height = Math.max(1, r.height * d); GX.ctx.setTransform(d, 0, 0, d, 0, 0); GX.w = r.width; GX.h = r.height; };
+  GX.fit = fit; addEventListener("resize", fit);
+  GX.stars = Array.from({ length: 420 }, () => ({ x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, z: Math.random(), s: Math.random() * 1.3 + .2, tw: Math.random() * 6.28, hue: [230, 265, 300, 200][Math.random() * 4 | 0] }));
+}
+function gxFrame(t) {
+  const { ctx, w, h } = GX; if (!ctx || !document.body.classList.contains("galaxy")) { GX.raf = 0; return; }
+  const cx = w / 2, cy = h * .42, still = gxReduce();
+  ctx.fillStyle = "#06050C"; ctx.fillRect(0, 0, w, h);
+  const neb = (x, y, r, c) => { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, c); g.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); };
+  const k = still ? 0 : t / 9000;
+  neb(w * (.22 + Math.sin(k) * .03), h * .18, w * .55, "rgba(112,64,255,.16)");
+  neb(w * (.82 + Math.cos(k * .8) * .03), h * .32, w * .45, "rgba(224,66,143,.13)");
+  neb(w * .55, h * (.95 + Math.sin(k * 1.2) * .03), w * .6, "rgba(40,120,255,.12)");
+  GX.warp *= .955; const sp = still ? 0 : .00018 + GX.warp * .02;
+  for (const s of GX.stars) {
+    s.z -= sp; if (s.z <= .02) { s.z = 1; s.x = Math.random() * 2 - 1; s.y = Math.random() * 2 - 1; }
+    const p = 1 / s.z, x = cx + s.x * w * .5 * p * .35, y = cy + s.y * h * .5 * p * .35;
+    if (x < -20 || x > w + 20 || y < -20 || y > h + 20) { s.z = 1; continue; }
+    const a = Math.min(1, (1 - s.z) * 1.4) * (still ? .8 : .55 + .45 * Math.sin(t / 700 + s.tw)), r = s.s * (1.2 - s.z);
+    ctx.fillStyle = `hsla(${s.hue},90%,88%,${a})`;
+    if (GX.warp > .05) { const px = cx + s.x * w * .5 / (s.z + sp * 18) * .35, py = cy + s.y * h * .5 / (s.z + sp * 18) * .35; ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = r; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(x, y); ctx.stroke(); }
+    else { ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill(); }
+  }
+  gxRing(t);
+  GX.raf = still ? 0 : requestAnimationFrame(gxFrame);
+}
+function gxStart() { gxEnsure(); document.body.classList.add("galaxy"); if (!GX.w || GX.w < 2) GX.fit(); if (!GX.raf) GX.raf = requestAnimationFrame(gxFrame); }
+function gxStop() { document.body.classList.remove("galaxy"); }
+function gxWarp() { GX.warp = 1; }
+/* Anneau de particules qui tourne autour de la zone de dépôt (étape 1) */
+function gxRing(t) {
+  const el = document.querySelector(".cr-multi .cr-drop"); const c = document.getElementById("gxRing");
+  if (!el || !c) return;
+  const ctx = c.getContext("2d"), r = c.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2);
+  if (c.width !== Math.round(r.width * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); }
+  ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, r.width, r.height);
+  if (!GX.ring) GX.ring = Array.from({ length: 260 }, (_, i) => ({ a: Math.random() * 6.283, o: (Math.random() - .5) * .16, s: Math.random() * 1.4 + .3, v: .6 + Math.random() * .8 }));
+  const cx = r.width / 2, cy = r.height / 2, rx = r.width * .47, ry = r.height * .40, rot = -.08, k = gxReduce() ? 0 : t / 1000;
+  for (const p of GX.ring) {
+    const a = p.a + k * .55 * p.v, ex = Math.cos(a) * rx * (1 + p.o), ey = Math.sin(a) * ry * (1 + p.o);
+    const x = cx + ex * Math.cos(rot) - ey * Math.sin(rot), y = cy + ex * Math.sin(rot) + ey * Math.cos(rot);
+    const front = (Math.sin(a) + 1) / 2, al = .45 + .55 * front * (.6 + .4 * Math.sin(k * 3 + p.a * 7));
+    ctx.fillStyle = `rgba(${210 + front * 45 | 0},${200 + front * 30 | 0},255,${al})`;
+    ctx.beginPath(); ctx.arc(x, y, p.s * (.6 + front * .8), 0, 6.283); ctx.fill();
+  }
+}
+{
+  const _draw = drawCreatives;
+  drawCreatives = function () {
+    const c = crState(), key = c.tab + ":" + c.step, changed = GX.key !== key;
+    if (c.tab === "multi") { if (changed && GX.key && GX.key.startsWith("multi")) gxWarp(); gxStart(); } else gxStop();
+    _draw();
+    const sec = document.querySelector(".cr-multi");
+    if (sec) {
+      if (changed) sec.classList.add("enter");
+      const drop = sec.querySelector(".cr-drop");
+      if (drop && !document.getElementById("gxRing")) { const ring = document.createElement("canvas"); ring.id = "gxRing"; ring.setAttribute("aria-hidden", "true"); drop.appendChild(ring); }
+    }
+    GX.key = key;
+  };
+  const _route = route;
+  route = function () { if ((location.hash || "").slice(1) !== "creatives") { gxStop(); GX.key = ""; } return _route.apply(this, arguments); };
+}
