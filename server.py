@@ -6,9 +6,14 @@ import os
 
 import uvicorn
 from mcp.server.fastmcp import FastMCP
+try:
+    from mcp.server.fastmcp import Image
+except ImportError:  # vieille version du SDK : on enverra seulement le texte
+    Image = None
 from mcp.server.transport_security import TransportSecuritySettings
 
 import core
+import crea
 from core import CONFIGURED, DOMAIN, SECRETS, TOKENS, WHO, CFG_FILE, log
 
 mcp = FastMCP(
@@ -151,6 +156,58 @@ def journal(limit: int = 30) -> list[dict]:
     with core.db() as c:
         rows = c.execute("select ts,who,action,detail from journal order by ts desc limit ?", (limit,)).fetchall()
     return [dict(r) for r in rows]
+
+
+# ---------------- Créatives IA (onglet Créatives du Studio) ----------------
+CREA_METHODE = (
+    "Méthode script cartoon 3D (Seedance 2.5, 30 s, vertical) : un héros seul proche du client avec le produit ; "
+    "un antagoniste réaliste et méprisant qui dit des phrases qu'on entend vraiment ; 10 à 14 s de vrai dialogue au début ; "
+    "un événement extérieur oblige le produit à faire ses preuves ; 2 gros plans du produit qui agit puis un ralenti face caméra ; "
+    "l'antagoniste se retourne (« Attends… ça vient d'où ? ») ; fin : le héros regarde la caméra et dit la marque, UNE seule fois. "
+    "Dernière réplique finie vers 26-27 s. Mise en scène en anglais, répliques dans la langue du marché entre « », toujours "
+    "attribuées (« Léa says in German: « … » »), 4 à 10 mots, un seul personnage à la fois. Style : stylized Pixar-like 3D cartoon. "
+    "Personnages figés (coiffure, vêtements plain précis), un seul décor. Écrire « NO brand logos, no text » : zéro logo, même "
+    "celui du produit. Aucun chiffre ni prix à l'oral, rien d'inventé (avis, promo, effet), le cartoon ne montre que ce que le "
+    "produit fait vraiment. Ne jamais reprendre les images, la voix ou le logo du concurrent : seulement la mécanique.")
+
+
+@mcp.tool()
+def creas_a_scripter(shop_id: int = 0, limit: int = 3) -> list:
+    """Demandes de créatives faites dans le Studio qui attendent leur script (Itérer une pub / Multivers).
+    Renvoie pour chacune : id, univers, produit, marché, langue, consignes de l'utilisateur, et la planche
+    (1 image par seconde) de la pub de départ du concurrent. Écris ensuite UN script par demande avec
+    crea_ecrire_script, en suivant la méthode donnée ici. Ne lance aucune génération."""
+    rows = crea.listing(_shop(shop_id)["id"], status="attente_script", limit=max(1, min(limit, 5)))
+    out: list = [{"methode": CREA_METHODE, "demandes": rows}]
+    for r in rows:
+        full = crea.get(r["id"])
+        sheet = full and full["src"] and os.path.splitext(full["src"])[0] + ".jpg"
+        if Image and sheet and os.path.isfile(sheet):
+            out.append(f"Planche de la pub de départ de la demande {r['id']} :")
+            out.append(Image(path=sheet))
+    return out
+
+
+@mcp.tool()
+def crea_ecrire_script(crea_id: int, script: str, duree_s: int = 30) -> dict:
+    """Enregistre le script (prompt Seedance complet, prêt à générer) d'une demande. Elle passe en
+    « script prêt » : l'utilisateur le relit dans le Studio (Créatives → Mes créas), voit le coût, et valide."""
+    return crea.set_script(crea_id, script, duree_s)
+
+
+@mcp.tool()
+def creas_liste(shop_id: int = 0) -> list[dict]:
+    """Toutes les créatives IA de la boutique avec leur état (attente_script, script_pret, en_cours, prete, echec)."""
+    return crea.listing(_shop(shop_id)["id"])
+
+
+@mcp.tool()
+async def crea_generer(crea_id: int, oui_explicite: bool = False) -> dict:
+    """Lance la génération Kie (dépense des crédits : environ 28 crédits par seconde en 480p, 840 pour 30 s).
+    À appeler SEULEMENT après avoir montré le coût et reçu un « oui » explicite de l'utilisateur."""
+    if not oui_explicite:
+        return {"error": "Montre d'abord le coût et attends un oui explicite."}
+    return await crea.start(crea_id)
 
 
 # ---------------- Page de configuration (une seule fois, depuis le téléphone) ----------------

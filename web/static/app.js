@@ -1051,8 +1051,8 @@ const CR_WORLDS = [
   ["grille", "Monde bleu quadrillé", "3D dans un monde bleu quadrillé", "#6FB6E8", "#2C64B5", "M12 20h32M12 28h32M12 36h32M20 12v32M28 12v32M36 12v32"]
 ];
 const CR_NEON = [["#FF9A5C", "#FF4FA0"], ["#FFB86B", "#FF7A45"], ["#FFD54A", "#FF8A3D"], ["#5CFF9A", "#22C1C3"], ["#7AA8FF", "#B06BFF"], ["#4FE3FF", "#3D7BFF"], ["#C77DFF", "#FF5FD2"], ["#5C8DFF", "#A64DFF"], ["#FF5FA8", "#FF9CDA"], ["#E9E2D0", "#9F8BFF"], ["#7CFFB2", "#4FD1FF"], ["#4FB8FF", "#2F6BFF"]];
-const CR_READY = new Set(["ugc", "cartoon"]); /* univers dont on a déjà le skill de génération */
-const CR_SEC = 13, CR_PER_S = 6; /* Muse 2 : 6 crédits/s, 13 s max par génération */
+const CR_READY = new Set(["cartoon"]); /* univers branchés de bout en bout (script Claude + génération Kie) */
+const CR_SEC = 30, CR_PER_S = 28; /* Seedance 2.5 sur Kie : 28 crédits/s en 480p, 30 s par vidéo */
 function crState() {
   if (!S.cr || S.cr.shop !== S.shop.id) S.cr = { shop: S.shop.id, tab: S.cr?.tab || "iter", step: 1, lang: "de", fmt: "9:16", market: "Allemagne", product: "", files: [], worlds: new Set(["cartoon"]), custom: "", note: "", products: null, perr: "" };
   return S.cr;
@@ -1093,11 +1093,38 @@ function crDur(v) { const s = Math.round(v.duration || 0), el = v.closest("[data
 function crRemove(i) { const c = crState(), f = c.files[i]; if (f && f._u) URL.revokeObjectURL(f._u); c.files.splice(i, 1); drawCreatives(); }
 function crDrop(e) { e.preventDefault(); e.currentTarget.classList.remove("over"); crFiles(e.dataTransfer.files); }
 function crKeep() { const c = crState(), n = $("#crNote"), w = $("#crCustom"); if (n) c.note = n.value; if (w) c.custom = w.value; }
-function crLaunch() {
+async function crLaunch() {
   crKeep();
   const c = crState();
-  if (!c.files.length) return toast("Ajoute d’abord une pub d’inspiration", true);
-  toast("Maquette : la génération sera branchée avec les skills vidéo.");
+  if (!c.files.length) return toast(c.tab === "multi" ? "Ajoute d’abord la pub de départ" : "Ajoute d’abord une pub d’inspiration", true);
+  const worlds = c.tab === "multi" ? [...c.worlds].filter(w => CR_READY.has(w)) : ["iteration"];
+  if (!worlds.length) return toast("Choisis au moins un univers", true);
+  const p = (c.products || []).find(x => x.id === c.product) || (c.products || [])[0] || { title: c.product };
+  const btn = document.querySelector(".cr-launch, .cr-main .cr-go"); if (btn) btn.disabled = true;
+  try {
+    let n = 0;
+    for (const f of c.files) {
+      const fd = new FormData();
+      fd.append("file", f, f.name); fd.append("kind", c.tab === "multi" ? "multi" : "iter"); fd.append("worlds", JSON.stringify(worlds));
+      fd.append("product", JSON.stringify({ id: p.id || "", title: p.title || "", image: p.image || "" }));
+      fd.append("market", c.market); fd.append("lang", c.lang); fd.append("note", c.note || "");
+      await crUpload(`/api/shops/${S.shop.id}/creas/new`, fd, pc => toast(`Envoi de ${f.name}… ${pc} %`));
+      n += worlds.length;
+    }
+    c.files = []; c.step = 1;
+    toast(`${n} demande${n > 1 ? "s" : ""} envoyée${n > 1 ? "s" : ""} ✓ Demande à Claude d’écrire les scripts`);
+    location.hash = "#mes-creas";
+  } catch (e) { toast(e.message, true); if (btn) btn.disabled = false; }
+}
+function crUpload(url, fd, onPc) {
+  return new Promise((ok, ko) => {
+    const x = new XMLHttpRequest(); let last = -1;
+    x.open("POST", url); x.setRequestHeader("x-nh", "1");
+    x.upload.onprogress = e => { if (e.lengthComputable) { const pc = Math.round(e.loaded / e.total * 100); if (pc - last >= 10 || pc === 100) { last = pc; onPc(pc); } } };
+    x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch {} x.status < 300 ? ok(j) : ko(new Error(j.error || `Erreur ${x.status}`)); };
+    x.onerror = () => ko(new Error("Connexion perdue pendant l’envoi"));
+    x.send(fd);
+  });
 }
 function crChips(list, cur, fn) {
   return list.map(([v, l]) => `<button type="button" class="cr-chip ${v === cur ? "on" : ""}" aria-pressed="${v === cur}" onclick="crKeep();${fn}('${v}')">${esc(l)}</button>`).join("");
@@ -1156,11 +1183,11 @@ function crIter() {
     <aside class="cr-side">
       <div class="card"><h3 class="cr-h3">Comment ça marche</h3>
         <ol class="cr-steps"><li><i>1</i><span><b>Analyse</b>Le hook, les plans, le script et le rythme de la pub.</span></li>
-        <li><i>2</i><span><b>Réécriture</b>Même mécanique, avec ton produit, tes vrais prix et ta langue.</span></li>
-        <li><i>3</i><span><b>Tournage IA + montage</b>Génération, contrôle visage et logos, son nettoyé, export 1080×1920.</span></li></ol></div>
+        <li><i>2</i><span><b>Réécriture</b>Même mécanique, avec ton produit et ta langue. Demande-le à Claude (connecteur Nacrela Hub).</span></li>
+        <li><i>3</i><span><b>Tournage IA</b>Claude écrit le script, tu le valides, Kie tourne la vidéo (30 s, vertical).</span></li></ol></div>
       <div class="cr-warn"><b>À vérifier avant de publier</b>Logos de marques et sons sous droits : organique seulement. Prix barrés et « -50 % » : prix de référence réel.</div>
     </aside></div>
-    <div class="cr-sec"><h2>Tes pubs</h2><button class="btn ghost sm" onclick="crTab('mine')">Tout voir</button></div>${crEmpty()}`;
+    <div class="cr-sec"><h2>Tes pubs</h2><button class="btn ghost sm" onclick="crTab('mine')">Tout voir</button></div><div id="crList" data-limit="3">${crEmpty()}</div>`;
 }
 function crSteps(n) {
   const L = ["La pub", "Les univers", "Les réglages"];
@@ -1208,10 +1235,55 @@ function crEmpty() {
   return `<div class="card cr-empty"><span class="cr-up"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.3L20 9l-4.4 3.8L17 19l-5-3-5 3 1.4-6.2L4 9l5.8-.7z"/></svg></span><b>Aucune créa pour l’instant</b><span class="muted">Tes pubs générées arriveront ici, prêtes à planifier.</span></div>`;
 }
 function crMine() {
-  return `<div class="cr-chips cr-filters">${["Toutes", "Itérations", "Multivers", "Prêtes", "En cours"].map((l, i) => `<button class="cr-chip ${i ? "" : "on"}" aria-pressed="${!i}">${l}</button>`).join("")}</div>
-    ${crEmpty()}
+  const f = crState().filter || "all";
+  return `<div class="cr-chips cr-filters">${[["all", "Toutes"], ["iter", "Itérations"], ["multi", "Multivers"], ["todo", "À valider"], ["prete", "Prêtes"]].map(([k, l]) => `<button class="cr-chip ${k === f ? "on" : ""}" aria-pressed="${k === f}" onclick="crState().filter='${k}';crLoad()">${l}</button>`).join("")}</div>
+    <div id="crList">${crEmpty()}</div>
     <div class="row cr-center" style="margin-top:16px"><button class="btn" onclick="crTab('iter')">Itérer une pub</button><button class="btn primary" onclick="crTab('multi')">Nouveau multivers</button></div>`;
 }
+const CR_ST = { attente_script: ["Script en préparation", "wait"], script_pret: ["À valider", "todo"], en_cours: ["Génération en cours", "run"], prete: ["Prête", "ok"], echec: ["Échec", "err"] };
+let _crTimer = 0;
+async function crLoad() {
+  const box = $("#crList"); if (!box) return;
+  const rt = S.rt;
+  let d; try { d = await rawApi(`/api/shops/${S.shop.id}/creas`); } catch (e) { box.innerHTML = `<div class="card cr-empty"><span class="muted">${esc(e.message)}</span></div>`; return; }
+  if (rt !== S.rt || !document.body.contains(box)) return;
+  const c = crState(), f = box.dataset.limit ? "all" : (c.filter || "all");
+  document.querySelectorAll(".cr-filters .cr-chip").forEach(b => { const on = b.getAttribute("onclick").includes(`'${f}'`); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  d.creas = d.creas || [];
+  let list = d.creas.filter(x => f === "all" || (f === "iter" && x.kind === "iter") || (f === "multi" && x.kind === "multi") || (f === "todo" && x.status === "script_pret") || (f === "prete" && x.status === "prete"));
+  if (box.dataset.limit) list = list.slice(0, +box.dataset.limit);
+  const open = new Set([...box.querySelectorAll("details[open]")].map(x => x.dataset.id));
+  box.innerHTML = list.length ? `<div class="crl">${list.map(x => crCard(x, d.kie, open.has(String(x.id)))).join("")}</div>` : crEmpty();
+  clearTimeout(_crTimer);
+  if (d.creas.some(x => x.status === "en_cours")) _crTimer = setTimeout(() => { if (rt === S.rt && !document.hidden) crLoad(); }, 20000);
+}
+function crCard(x, kie, open) {
+  const [lab, cls] = CR_ST[x.status] || [x.status, ""], cost = x.cost || 840;
+  const media = x.status === "prete" && x.has_video
+    ? `<video class="crl-v" src="/api/creas/${x.id}/video" controls playsinline preload="metadata"></video>`
+    : `<video class="crl-v src" src="/api/creas/${x.id}/src" muted loop playsinline autoplay preload="metadata"></video>`;
+  let body = "";
+  if (x.status === "attente_script") body = `<p class="muted crl-hint">Demande à Claude, avec le connecteur Nacrela Hub : <b>« écris les scripts de mes créas en attente »</b>. Le script apparaîtra ici pour que tu le valides.</p>`;
+  if (x.status === "script_pret" || x.status === "echec") body = `${x.status === "echec" ? `<p class="crl-err">${esc(x.error || "La génération a échoué.")}</p>` : ""}
+      <details class="crl-script" data-id="${x.id}" ${open ? "open" : ""}><summary>Voir et modifier le script</summary><textarea class="cr-field" id="crs${x.id}" rows="10">${esc(x.script || "")}</textarea>
+        <button class="btn sm" onclick="crSaveScript(${x.id})">Enregistrer le script</button></details>
+      <div class="crl-go"><span class="muted">${x.dur || 30} s · 480p · <b>${cost} crédits Kie</b>${kie ? "" : " · ajoute ta clé Kie dans Réglages"}</span>
+        <button class="btn primary" ${x.script && kie ? "" : "disabled"} onclick="crGenerate(${x.id},${cost})">${ic("sparkle")} ${x.status === "echec" ? "Relancer" : "Valider et générer"}</button></div>`;
+  if (x.status === "en_cours") body = `<div class="crl-run"><i></i><span>Kie tourne la vidéo… 5 à 15 minutes. Tu peux fermer la page.</span></div>`;
+  if (x.status === "prete") body = `<div class="row crl-acts"><a class="btn sm" href="/api/creas/${x.id}/video?dl=1">Télécharger</a><button class="btn sm primary" onclick="crToDrive(${x.id})">Envoyer dans la Bibliothèque</button></div>`;
+  return `<article class="crl-card">${media}<div class="crl-b">
+      <div class="crl-top"><span class="crl-chip ${cls}">${lab}</span><span class="crl-w">${esc(x.world_name)}</span>${x.status !== "en_cours" ? `<button class="crl-del" aria-label="Supprimer" onclick="crDel(${x.id})">${ic("trash")}</button>` : ""}</div>
+      <b class="crl-t">${esc(x.product?.title || "Produit")} · ${esc(x.market || "")}</b>
+      <small class="muted">D’après « ${esc(x.src_name || "pub")} » · ${fmtDate(x.ts)}</small>
+      ${x.note ? `<small class="crl-note">« ${esc(x.note)} »</small>` : ""}${body}</div></article>`;
+}
+async function crSaveScript(id) { try { await api(`/api/creas/${id}/script`, { method: "POST", json: { script: $("#crs" + id).value } }); toast("Script enregistré ✓"); crLoad(); } catch (e) { toast(e.message, true); } }
+async function crGenerate(id, cost) {
+  if (!confirm(`Lancer la génération ? Ça dépense environ ${cost} crédits Kie.`)) return;
+  const t = $("#crs" + id); try { if (t) await api(`/api/creas/${id}/script`, { method: "POST", json: { script: t.value } }); await api(`/api/creas/${id}/generate`, { method: "POST", json: { confirm: true } }); toast("C’est parti ✓ La vidéo arrive dans 5 à 15 min"); crLoad(); } catch (e) { toast(e.message, true); }
+}
+async function crDel(id) { if (!confirm("Supprimer cette créa ?")) return; try { await api(`/api/creas/${id}/delete`, { method: "POST", json: {} }); crLoad(); } catch (e) { toast(e.message, true); } }
+async function crToDrive(id) { try { const r = await api(`/api/creas/${id}/to-drive`, { method: "POST", json: {} }); toast(`« ${r.name} » ajoutée à la Bibliothèque ✓`); } catch (e) { toast(e.message, true); } }
 
 boot();
 
@@ -1316,6 +1388,7 @@ function gxRing(t) {
     const c = crState(), key = c.tab + ":" + c.step, changed = GX.key !== key;
     if (c.tab === "multi") { if (changed && GX.key && GX.key.startsWith("multi")) gxWarp(); gxStart(); } else gxStop();
     _draw();
+    if (document.getElementById("crList")) crLoad();
     const sec = document.querySelector(".cr-multi");
     if (sec) {
       if (changed) sec.classList.add("enter");

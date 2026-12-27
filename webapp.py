@@ -21,6 +21,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 import core
+import crea
 import shopify
 import invoices
 
@@ -750,6 +751,121 @@ async def health(req: Request):
     return PlainTextResponse("ok")
 
 
+# ---------------- Créatives IA ----------------
+_cr_resumed = False
+_VID_EXT = (".mp4", ".mov", ".webm", ".m4v")
+
+
+def _cr(req) -> dict:
+    r = crea.get(int(req.path_params["cid"]))
+    if not r:
+        raise ValueError("Demande introuvable")
+    return r
+
+
+@guard
+async def creas_list(req: Request):
+    global _cr_resumed
+    if not _cr_resumed:
+        _cr_resumed = True
+        crea.resume_all()
+    shop = core.shop(_sid(req))
+    return JSONResponse({"creas": crea.listing(shop["id"]), "kie": bool(crea.kie_key())})
+
+
+@guard
+async def creas_new(req: Request):
+    shop = core.shop(_sid(req))
+    form = await req.form(max_files=1, max_fields=12, max_part_size=64 * 1024)
+    up = form.get("file")
+    if not up or not getattr(up, "filename", ""):
+        return JSONResponse({"error": "Ajoute la vidéo de départ"}, status_code=400)
+    if not up.filename.lower().endswith(_VID_EXT):
+        return JSONResponse({"error": "Vidéo MP4, MOV ou WebM seulement"}, status_code=400)
+    worlds = [w for w in json.loads(form.get("worlds") or "[]") if w in crea.WORLDS][:12]
+    kind = "multi" if form.get("kind") == "multi" else "iter"
+    if kind == "iter":
+        worlds = ["iteration"]
+    if not worlds:
+        return JSONResponse({"error": "Choisis au moins un univers"}, status_code=400)
+    try:
+        product = json.loads(form.get("product") or "{}")
+    except ValueError:
+        product = {}
+    product = {k: str(product.get(k, ""))[:500] for k in ("id", "title", "image")}
+    if product["image"] and not product["image"].startswith("https://"):
+        product["image"] = ""
+    dest = crea.DIR / f"src_{pysecrets.token_hex(8)}{Path(up.filename).suffix.lower()}"
+    size = 0
+    with dest.open("wb") as fh:
+        while chunk := await up.read(8 * 1024 * 1024):
+            size += len(chunk)
+            if size > 600 * 1024 * 1024:
+                fh.close(); dest.unlink(missing_ok=True)
+                return JSONResponse({"error": "Vidéo trop lourde (600 Mo max)"}, status_code=400)
+            fh.write(chunk)
+    await run_in_threadpool(crea.make_sheet, dest)
+    ids = crea.create_requests(shop["id"], kind, worlds, product, str(form.get("market") or "")[:40], str(form.get("lang") or "")[:10],
+                               str(form.get("note") or ""), dest, up.filename)
+    core.log("crea_request", {"ids": ids, "worlds": worlds, "kind": kind})
+    return JSONResponse({"ids": ids})
+
+
+@guard
+async def crea_file(req: Request):
+    r = _cr(req)
+    what = req.path_params["what"]
+    p = {"src": r["src"], "video": r["video"], "sheet": str(Path(r["src"]).with_suffix(".jpg")) if r["src"] else None}.get(what)
+    if not p or not Path(p).is_file() or Path(p).resolve().parent != crea.DIR.resolve():
+        return Response(status_code=404)
+    hdr = {"Cache-Control": "private, max-age=86400"}
+    if what == "video" and req.query_params.get("dl"):
+        return FileResponse(p, filename=f"crea_{r['id']}_{r['world']}.mp4", headers=hdr)
+    return FileResponse(p, headers=hdr)
+
+
+@guard
+async def crea_script(req: Request):
+    b = await req.json()
+    try:
+        return JSONResponse(crea.set_script(int(req.path_params["cid"]), str(b.get("script", "")), b.get("dur")))
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
+@guard
+async def crea_generate(req: Request):
+    b = await req.json()
+    if b.get("confirm") is not True:
+        return JSONResponse({"error": "Confirmation manquante"}, status_code=400)
+    try:
+        return JSONResponse(await crea.start(int(req.path_params["cid"])))
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
+@guard
+async def crea_delete(req: Request):
+    try:
+        crea.delete(int(req.path_params["cid"]))
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    core.log("crea_delete", {"id": req.path_params["cid"]})
+    return JSONResponse({"ok": True})
+
+
+@guard
+async def crea_to_drive(req: Request):
+    r = _cr(req)
+    if r["status"] != "prete" or not r["video"]:
+        return JSONResponse({"error": "La vidéo n'est pas prête"}, status_code=400)
+    shop = core.shop(r["shop_id"])
+    name = f"IA {crea.WORLDS.get(r['world'], r['world'])} - {Path(r['src_name'] or 'pub').stem[:60]} - {r['id']}.mp4"
+    res = await run_in_threadpool(core.upload_to_drive, Path(r["video"]), name, shop["folder_id"], "video/mp4")
+    core.log("upload", {"shop": shop["name"], "files": [name]})
+    return JSONResponse(res)
+
+
 class CachedStatic(StaticFiles):
     """Fichiers versionnés (?v=…) gardés un an par le navigateur, les autres 5 minutes."""
     async def get_response(self, path, scope):
@@ -826,6 +942,13 @@ routes = [
     Route("/api/my-name", set_my_name, methods=["POST"]),
     Route("/api/google/client", google_client, methods=["POST"]),
     Route("/api/kie", kie, methods=["GET", "POST"]),
+    Route("/api/shops/{sid:int}/creas", creas_list),
+    Route("/api/shops/{sid:int}/creas/new", creas_new, methods=["POST"]),
+    Route("/api/creas/{cid:int}/{what:str}", crea_file),
+    Route("/api/creas/{cid:int}/script", crea_script, methods=["POST"]),
+    Route("/api/creas/{cid:int}/generate", crea_generate, methods=["POST"]),
+    Route("/api/creas/{cid:int}/delete", crea_delete, methods=["POST"]),
+    Route("/api/creas/{cid:int}/to-drive", crea_to_drive, methods=["POST"]),
     Mount("/static", GZipMiddleware(CachedStatic(directory=WEB / "static"), minimum_size=800), name="static"),
 ]
 app = SecurityHeaders(Starlette(routes=routes))
