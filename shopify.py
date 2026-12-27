@@ -215,3 +215,16 @@ async def orders_by_numbers(shop_id: int, nums: list[int]) -> list[dict]:
         if o["name"] in want and o["name"] not in seen:
             seen.add(o["name"]); res.append(o)
     return res
+
+PRODUCTS_Q = "{ products(first:50, sortKey:TITLE, query:\"status:active\"){ nodes{ id title featuredMedia{ preview{ image{ url(transform:{maxWidth:160}) } } } variants(first:10){ nodes{ id title price } } } } }"
+
+
+async def products(shop_id: int) -> list[dict]:
+    """Produits actifs de la boutique (pour l'onglet Créatives)."""
+    d = await gql(shop_id, PRODUCTS_Q)
+    out = []
+    for p in d["products"]["nodes"]:
+        img = ((p.get("featuredMedia") or {}).get("preview") or {}).get("image") or {}
+        out.append({"id": p["id"], "title": p["title"], "image": img.get("url"),
+                    "variants": [{"id": v["id"], "title": v["title"], "price": v["price"]} for v in p["variants"]["nodes"]]})
+    return out

@@ -158,8 +158,9 @@ const SB_COL = ["#E0428F", "#F5C518", "#4F7CF7", "#2FB57A", "#8E5CF0", "#F0783C"
 const initials = n => (n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
 const shopBadge = sh => `<i class="sb" style="background:${SB_COL[(sh.id - 1) % SB_COL.length]};color:${(sh.id - 1) % SB_COL.length === 1 ? "#3a2c00" : "#fff"}">${esc(initials(sh.name))}</i>`;
 function fillShops() {
-  const cur = $("#sbCur"); if (cur) cur.outerHTML = shopBadge(S.shop).replace('<i class="sb"', '<i class="sb" id="sbCur"');
-  $("#shopName").textContent = S.shop.name;
+  const ln = $("#logoName"); if (ln) ln.textContent = S.shop.name;
+  const mn = $("#meName"); if (mn) mn.textContent = S.whoName || "";
+  const ma = $("#meAv"); if (ma) ma.textContent = initials(S.whoName);
   const lb = $("#logoSb"); if (lb) lb.innerHTML = shopBadge(S.shop);
   document.querySelectorAll(".acct-mini").forEach(el => el.innerHTML = shopBadge(S.shop));
 }
@@ -177,7 +178,8 @@ function toggleMenu(e, btn) {
   m.style.left = mob ? "auto" : r.left + "px";
   m.style.right = mob ? "16px" : "auto";
   m.style.width = mob ? "min(300px, calc(100vw - 32px))" : Math.max(r.width, 260) + "px";
-  m.style.top = mob ? (r.bottom + 8) + "px" : Math.max(12, r.top - m.offsetHeight - 8) + "px";
+  const below = mob || btn.classList.contains("logo-btn");
+  m.style.top = below ? (r.bottom + 8) + "px" : Math.max(12, r.top - m.offsetHeight - 8) + "px";
 }
 function setShop(id) { S.inv = null; S.olist = []; S.shop = S.me.shops.find(s => s.id === id); S.folder = null; S.q = ""; clearSel(); try { localStorage.setItem("nh_shop", id); } catch {} fillShops(); route(); }
 function route() {
@@ -185,7 +187,8 @@ function route() {
   document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", a.dataset.v === v));
   if (v !== "bibliotheque") $("#selbar").hidden = true;
   if (v !== "factures") S.inv = null;
-  S.rt++; S.view = { bibliotheque: viewLibrary, planning: viewPlanning, publie: viewPublished, comptes: viewAccounts, reglages: viewSettings, commandes: viewOrders, factures: viewInvoices }[v] || viewLibrary;
+  if (v !== "creatives") S.cr = null;
+  S.rt++; S.view = { bibliotheque: viewLibrary, planning: viewPlanning, publie: viewPublished, comptes: viewAccounts, reglages: viewSettings, commandes: viewOrders, factures: viewInvoices, creatives: viewCreatives }[v] || viewLibrary;
   $("#view").classList.toggle("fit", v === "planning");
   S.view();
   window.scrollTo(0, 0);
@@ -380,7 +383,7 @@ async function openPublish(ids) {
     <input type="datetime-local" id="at" value="${local}" style="margin-top:8px">
     <p class="tiny muted" id="tzHint">Heure de Paris / Berlin.</p>
     <div id="recap"></div>
-    <div class="row" style="margin-top:18px"><button class="btn primary" id="goRecap" style="flex:1">Vérifier ${ic("arrow")}</button><button class="btn" data-close>Annuler</button></div>`);
+    <div class="row" style="margin-top:18px"><button class="btn primary" id="goRecap" style="flex:1">Vérifier →</button><button class="btn" data-close>Annuler</button></div>`);
   document.querySelectorAll("input[name=when]").forEach(r => r.onchange = () => { const now = document.querySelector("input[name=when]:checked").value === "now"; $("#at").hidden = now; $("#tzHint").hidden = now; });
   connectedPlatforms().then(c => {
     if (!c) return;
@@ -618,7 +621,7 @@ function drawHeroWeek() {
   const inWeek = sel >= ws && sel < addDays(ws, 7);
   const dayEv = inWeek ? ev.filter(e => sameDay(e.when, sel)) : ev.filter(e => e.when >= ws && e.when < addDays(ws, 7)).sort((a, b) => a.when - b.when);
   const label = !inWeek ? "Semaine du " + ws.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) : sameDay(sel, today) ? "Aujourd'hui" : sel.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "short" });
-  el.innerHTML = `<div class="hw-h"><span class="hw-nav"><button aria-label="Semaine précédente" onclick="heroWeek(-1)">${ic("left")}</button><b>${S.hero.week === 0 ? "Cette semaine" : ws.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " – " + addDays(ws, 6).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</b><button aria-label="Semaine suivante" onclick="heroWeek(1)">${ic("right")}</button></span><a href="#planning" onclick="S.cal.day=new Date(${sel.getTime()});S.cal.mode='week'">Planning ${ic("arrow")}</a></div>
+  el.innerHTML = `<div class="hw-h"><span class="hw-nav"><button aria-label="Semaine précédente" onclick="heroWeek(-1)">${ic("left")}</button><b>${S.hero.week === 0 ? "Cette semaine" : ws.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + " – " + addDays(ws, 6).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</b><button aria-label="Semaine suivante" onclick="heroWeek(1)">${ic("right")}</button></span><a href="#planning" onclick="S.cal.day=new Date(${sel.getTime()});S.cal.mode='week'">Planning →</a></div>
     <div class="hw-days">${[...Array(7)].map((_, i) => { const d = addDays(ws, i), n = ev.filter(e => sameDay(e.when, d)).length;
       return `<button class="hw-d ${sameDay(d, sel) ? "sel" : ""} ${sameDay(d, today) ? "today" : ""} ${d < today && !sameDay(d, today) ? "past" : ""}" onclick="heroPick(${d.getTime()})"><span>${sameDay(d, today) ? "Auj." : DAYS[i][0]}</span><b>${d.getDate()}</b><i class="${n ? "" : "z"}">${n > 9 ? "+9" : (n || "")}</i></button>`; }).join("")}</div>
     <div class="hw-list">${dayEv.length ? dayEv.slice(0, 3).map(e => `<button class="hw-next" onclick="openEvent('${esc(e.id)}')">${e.files[0] ? `<i class="hw-th" style="background-image:url('/api/thumb/${esc(e.files[0])}')"></i>` : ic("clock")}<span><b>${esc(e.title)}</b><small>${hm(e.when)} · ${e.plats.slice(0, 4).map(pdot).join("")}</small></span>${ic("right")}</button>`).join("") + (dayEv.length > 3 ? `<a class="hw-more" href="#planning" onclick="S.cal.day=new Date(${sel.getTime()});S.cal.mode='day'">+${dayEv.length - 3} autres</a>` : "")
@@ -1003,4 +1006,161 @@ function fitLogos(root = document) {
   });
 }
 new MutationObserver(() => requestAnimationFrame(() => fitLogos())).observe(document.body, { childList: true, subtree: true });
+/* ===== Créatives : itérer une pub concurrente / multivers ===== */
+const CR_LANGS = [["fr", "Français"], ["de", "Allemand"], ["en", "Anglais"], ["it", "Italien"], ["es", "Espagnol"], ["nl", "Néerlandais"]];
+const CR_MARKETS = ["France", "Allemagne", "Autriche", "Suisse", "Belgique", "Pays-Bas", "Italie", "Espagne", "Royaume-Uni", "États-Unis"];
+const CR_WORLDS = [
+  ["ugc", "UGC", "Face caméra, filmé au téléphone", "#C9907E", "#7E4A55", "M18 14h20a3 3 0 0 1 3 3v22a3 3 0 0 1-3 3H18a3 3 0 0 1-3-3V17a3 3 0 0 1 3-3z"],
+  ["clay", "Clay motion", "Pâte à modeler, image par image", "#E3A07A", "#B5634A", "M28 12a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM14 44c2-8 8-12 14-12s12 4 14 12"],
+  ["briques", "Jouet en briques", "Figurines et décors en briques", "#F2B636", "#D9752B", "M14 24h28v16H14zM18 24v-5h6v5M32 24v-5h6v5"],
+  ["blocs", "Jeu vidéo en blocs", "Perso cubique, monde en voxels", "#5FB86B", "#2E7D5B", "M16 18l12-6 12 6v16l-12 6-12-6zM16 18l12 6 12-6M28 24v16"],
+  ["cartoon", "Cartoon 3D", "Façon film d’animation familial", "#7FA8E8", "#5662C9", "M28 12a12 12 0 1 1 0 24 12 12 0 0 1 0-24zM22 29c4 3 8 3 12 0"],
+  ["micro", "Micro-trottoir", "Interview dans la rue", "#8FB3BC", "#3F6A75", "M24 12h8v16h-8zM28 28v14M20 42h16"],
+  ["podcast", "Podcast", "Deux voix, deux micros", "#A07AB8", "#5E3F7A", "M14 28a14 14 0 0 1 28 0v8h-6v-8M14 36v-8h6v8z"],
+  ["scene", "Talk sur scène", "Une scène, un public", "#4C6FD1", "#23336E", "M28 12a5 5 0 1 1 0 10 5 5 0 0 1 0-10zM20 40l8-14 8 14M10 44h36"],
+  ["clip", "Clip musical", "Le script en chanson, mis en images", "#E2779A", "#9C3A63", "M22 38V16l18-4v22M22 38a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM40 34a4 4 0 1 1-8 0 4 4 0 0 1 8 0z"],
+  ["squelettes", "Squelettes 3D", "Dessin animé 3D de squelettes", "#C7BBA8", "#7D705E", "M28 12c7 0 11 5 11 11 0 4-2 6-4 7v5H21v-5c-2-1-4-3-4-7 0-6 4-11 11-11z"],
+  ["tableau", "Tableau blanc", "Une main qui dessine au feutre", "#9CC9A8", "#4F8A63", "M12 16h32v22H12zM18 30l6-6 5 4 9-8"],
+  ["grille", "Monde bleu quadrillé", "3D dans un monde bleu quadrillé", "#6FB6E8", "#2C64B5", "M12 20h32M12 28h32M12 36h32M20 12v32M28 12v32M36 12v32"]
+];
+const CR_SEC = 13, CR_PER_S = 6; /* Muse 2 : 6 crédits/s, 13 s max par génération */
+function crState() {
+  if (!S.cr || S.cr.shop !== S.shop.id) S.cr = { shop: S.shop.id, tab: S.cr?.tab || "iter", step: 1, lang: "de", fmt: "9:16", market: "Allemagne", product: "", files: [], worlds: new Set(["ugc", "micro", "clay"]), custom: "", note: "", products: null, perr: "" };
+  return S.cr;
+}
+async function crProducts() {
+  const c = crState(); if (c.products) return;
+  try { const d = await api(`/api/shops/${S.shop.id}/products`); c.products = d.products || []; c.perr = d.error || ""; }
+  catch (e) { c.products = []; c.perr = e.message; }
+  if (!c.product && c.products[0]) c.product = c.products[0].id;
+}
+async function viewCreatives() {
+  const c = crState(), rt = S.rt;
+  drawCreatives();
+  await crProducts();
+  if (rt === S.rt && location.hash === "#creatives") drawCreatives();
+}
+function crTab(t) { const c = crState(); c.tab = t; c.step = 1; drawCreatives(); scrollTo(0, 0); }
+function crSet(k, v) { const c = crState(); c[k] = v; drawCreatives(); }
+function crWorld(id) { const c = crState(); c.worlds.has(id) ? c.worlds.delete(id) : c.worlds.add(id); drawCreatives(); }
+function crFiles(list) {
+  const c = crState(); const ok = [...list].filter(f => /^video\//.test(f.type) || /\.(mp4|mov|webm)$/i.test(f.name));
+  if (!ok.length) return toast("Glisse une vidéo MP4, MOV ou WebM", true);
+  c.files = [...c.files, ...ok].slice(0, c.tab === "multi" ? 1 : 10); drawCreatives();
+}
+function crDrop(e) { e.preventDefault(); e.currentTarget.classList.remove("over"); crFiles(e.dataTransfer.files); }
+function crKeep() { const c = crState(), n = $("#crNote"), w = $("#crCustom"); if (n) c.note = n.value; if (w) c.custom = w.value; }
+function crLaunch() {
+  crKeep();
+  const c = crState();
+  if (!c.files.length) return toast("Ajoute d’abord une pub d’inspiration", true);
+  toast("Maquette : la génération sera branchée avec les skills vidéo.");
+}
+function crChips(list, cur, fn) {
+  return list.map(([v, l]) => `<button type="button" class="cr-chip ${v === cur ? "on" : ""}" aria-pressed="${v === cur}" onclick="crKeep();${fn}('${v}')">${esc(l)}</button>`).join("");
+}
+function crProductField() {
+  const c = crState();
+  if (c.products === null) return `<div class="cr-field cr-load">Chargement des produits…</div>`;
+  if (!c.products.length) return `<input class="cr-field" id="crProdTxt" placeholder="Nom du produit" value="${esc(c.product)}" oninput="crState().product=this.value"><small class="muted">${c.perr ? "Produits Shopify indisponibles : " + esc(c.perr) : "Aucun produit actif dans cette boutique."}</small>`;
+  const p = c.products.find(x => x.id === c.product) || c.products[0];
+  return `<div class="cr-select">${p.image ? `<img src="${esc(p.image)}" alt="">` : `<span class="cr-ph"></span>`}
+    <select id="crProd" aria-label="Produit" onchange="crKeep();crSet('product',this.value)">${c.products.map(x => `<option value="${esc(x.id)}" ${x.id === p.id ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select></div>`;
+}
+function crDropzone(multi) {
+  const c = crState();
+  const list = c.files.length ? `<div class="cr-files">${c.files.map((f, i) => `<span class="cr-file"><i></i><b>${esc(f.name)}</b><small>${fmtSize(f.size)}</small><button type="button" aria-label="Retirer" onclick="crState().files.splice(${i},1);drawCreatives()">×</button></span>`).join("")}</div>` : "";
+  return `<label class="cr-drop" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="crDrop(event)">
+      <input type="file" accept="video/mp4,video/quicktime,video/webm" ${multi ? "" : "multiple"} hidden onchange="crFiles(this.files)">
+      <span class="cr-up"><svg viewBox="0 0 24 24"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg></span>
+      <b>${multi ? "Dépose la pub qui a marché" : "Dépose les pubs d’inspiration"}</b>
+      <span class="muted">${multi ? "Une vidéo · MP4, MOV ou WebM" : "Des pubs d’autres marques qui marchent · 10 max · MP4, MOV ou WebM"}</span>
+    </label>${list}`;
+}
+function crCost(n) { return `${n} vidéo${n > 1 ? "s" : ""} écrite${n > 1 ? "s" : ""} puis tournée${n > 1 ? "s" : ""} · environ <b>${n * CR_SEC * CR_PER_S} crédits Kie</b> (${CR_SEC} s chacune)`; }
+function drawCreatives() {
+  const c = crState();
+  const tabs = `<div class="cr-tabs" role="tablist">${[["iter", "Itérer une pub"], ["multi", "Multivers"], ["mine", "Mes créas"]].map(([k, l]) => `<button role="tab" aria-selected="${c.tab === k}" class="${c.tab === k ? "on" : ""}" onclick="crTab('${k}')">${l}</button>`).join("")}</div>`;
+  let body = "";
+  if (c.tab === "iter") body = crIter();
+  else if (c.tab === "multi") body = c.step === 1 ? crMulti1() : c.step === 2 ? crMulti2() : crMulti3();
+  else body = crMine();
+  render(head("Créatives", "Glisse une pub qui marche chez un concurrent. On la refait avec ton produit, ta langue et ton marché.", tabs) + body);
+}
+function crSettings(multi) {
+  const c = crState();
+  return `<div class="cr-grid2">
+      <div><span class="cr-lbl">Produit de la nouvelle pub</span>${crProductField()}</div>
+      <div><span class="cr-lbl">Marché</span><div class="cr-select"><select aria-label="Marché" onchange="crKeep();crSet('market',this.value)">${CR_MARKETS.map(m => `<option ${m === c.market ? "selected" : ""}>${m}</option>`).join("")}</select></div></div>
+    </div>
+    <p class="cr-hint">Produits de la boutique ouverte : <b>${esc(S.shop.name)}</b>. Change de boutique en haut à gauche.</p>
+    <span class="cr-lbl">Langue de la pub</span><div class="cr-chips">${crChips(CR_LANGS, c.lang, "crLang")}</div>
+    ${multi ? "" : `<span class="cr-lbl">Format</span><div class="cr-chips">${crChips([["9:16", "9:16"], ["4:5", "4:5"], ["1:1", "1:1"]], c.fmt, "crFmt")}</div>`}
+    <label class="cr-lbl" for="crNote">Tes consignes</label>
+    <textarea id="crNote" class="cr-field" rows="3" placeholder="${multi ? "Elles passent avant tout, dans chaque univers : une durée, un ton, une scène à garder…" : "Facultatif : un angle, un persona, une offre, ce qu’on doit voir…"}">${esc(c.note)}</textarea>
+    <p class="cr-hint">Elles passent avant tout le reste.</p>`;
+}
+function crLang(v) { crSet("lang", v); }
+function crFmt(v) { crSet("fmt", v); }
+function crIter() {
+  return `<div class="cr-wrap">
+    <section class="cr-main">
+      ${crDropzone(false)}
+      ${crSettings(false)}
+      <div class="cr-foot"><span class="muted">${crCost(1)}</span><button class="btn primary cr-go" onclick="crLaunch()">${ic("sparkle")} Lancer l’itération</button></div>
+    </section>
+    <aside class="cr-side">
+      <div class="card"><h3 class="cr-h3">Comment ça marche</h3>
+        <ol class="cr-steps"><li><i>1</i><span><b>Analyse</b>Le hook, les plans, le script et le rythme de la pub.</span></li>
+        <li><i>2</i><span><b>Réécriture</b>Même mécanique, avec ton produit, tes vrais prix et ta langue.</span></li>
+        <li><i>3</i><span><b>Tournage IA + montage</b>Génération, contrôle visage et logos, son nettoyé, export 1080×1920.</span></li></ol></div>
+      <div class="cr-warn"><b>À vérifier avant de publier</b>Logos de marques et sons sous droits : organique seulement. Prix barrés et « -50 % » : prix de référence réel.</div>
+    </aside></div>
+    <div class="cr-sec"><h2>Tes pubs</h2><button class="btn ghost sm" onclick="crTab('mine')">Tout voir</button></div>${crEmpty()}`;
+}
+function crSteps(n) { return `<ol class="cr-stepper">${["La pub", "Les univers", "Réglages"].map((l, i) => `<li class="${i + 1 < n ? "done" : i + 1 === n ? "cur" : ""}">${i + 1 < n ? ic("check") : ""}${i + 1}. ${l}</li>`).join("")}</ol>`; }
+function crMulti1() {
+  const c = crState();
+  return `<section class="cr-multi">${crSteps(1)}
+    <h2 class="cr-big">Une pub qui a marché.<br><em>On en fait un multivers.</em></h2>
+    <p class="muted cr-lead">Même idée, même argumentaire, dans d’autres univers : clay motion, UGC, micro-trottoir… De nouvelles pubs à tester, à partir de ce qui marche déjà.</p>
+    <div class="cr-narrow">${crDropzone(true)}
+    <div class="cr-foot"><span></span><button class="btn primary cr-go" ${c.files.length ? "" : "disabled"} onclick="crState().step=2;drawCreatives();scrollTo(0,0)">Choisir les univers →</button></div></div></section>`;
+}
+function crMulti2() {
+  const c = crState(), f = c.files[0];
+  const n = c.worlds.size + (c.custom.trim() ? 1 : 0);
+  return `<section class="cr-multi">${crSteps(2)}
+    <div class="cr-row"><div><h2 class="cr-big">Choisis les <em>univers</em></h2><p class="muted cr-lead">Chaque univers choisi donne une nouvelle pub à tester.</p></div>
+    ${f ? `<div class="cr-src"><i></i><span><small>PUB DE DÉPART</small><b>${esc(f.name)}</b></span><button class="btn ghost sm" onclick="crState().step=1;drawCreatives()">Changer</button></div>` : ""}</div>
+    <div class="cr-worlds">${CR_WORLDS.map(([id, name, desc, c1, c2, d]) => `<button type="button" class="cr-world ${c.worlds.has(id) ? "on" : ""}" aria-pressed="${c.worlds.has(id)}" onclick="crKeep();crWorld('${id}')">
+        <span class="cr-art" style="background:linear-gradient(150deg,${c1},${c2})"><svg viewBox="0 0 56 56"><path d="${d}"/></svg></span>${c.worlds.has(id) ? `<span class="cr-tick">${ic("check")}</span>` : ""}
+        <span class="cr-wt"><b>${name}</b><small>${desc}</small></span></button>`).join("")}
+      <div class="cr-world cr-own"><b>Ton univers</b><label class="cr-hint" for="crCustom">En tes mots</label><textarea id="crCustom" class="cr-field" rows="4" placeholder="Une pub en ASMR, un faux JT, un film de casse…" oninput="crState().custom=this.value">${esc(c.custom)}</textarea></div>
+    </div>
+    <div class="cr-bar"><button class="btn ghost" onclick="crKeep();crState().step=1;drawCreatives()">Retour</button><span class="muted"><b>${n}</b> univers · <b>${n}</b> pubs à tester</span>
+      <button class="btn primary cr-go" ${n ? "" : "disabled"} onclick="crKeep();crState().step=3;drawCreatives();scrollTo(0,0)">Derniers réglages →</button></div></section>`;
+}
+function crMulti3() {
+  const c = crState();
+  const names = CR_WORLDS.filter(w => c.worlds.has(w[0])).map(w => [w[1], w[4]]);
+  if (c.custom.trim()) names.push(["Ton univers", "#B42A5C"]);
+  return `<section class="cr-multi">${crSteps(3)}
+    <h2 class="cr-big cr-center">Derniers <em>réglages</em></h2>
+    <div class="card cr-narrow cr-final">
+      <span class="cr-lbl">1 pub dans</span><div class="cr-chips">${names.map(([n, col]) => `<span class="cr-tag"><i style="background:${col}"></i>${esc(n)}</span>`).join("")}<button class="cr-tag add" onclick="crKeep();crState().step=2;drawCreatives()">+ Ajouter</button></div>
+      ${crSettings(true)}
+      <div class="cr-foot"><span class="muted">${crCost(names.length)} · une génération à la fois</span>
+        <span class="row"><button class="btn ghost" onclick="crKeep();crState().step=2;drawCreatives()">Retour</button><button class="btn cr-launch" onclick="crLaunch()">✦ Lancer le multivers</button></span></div>
+    </div></section>`;
+}
+function crEmpty() {
+  return `<div class="card cr-empty"><span class="cr-up"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.3L20 9l-4.4 3.8L17 19l-5-3-5 3 1.4-6.2L4 9l5.8-.7z"/></svg></span><b>Aucune créa pour l’instant</b><span class="muted">Tes pubs générées arriveront ici, prêtes à planifier.</span></div>`;
+}
+function crMine() {
+  return `<div class="cr-chips cr-filters">${["Toutes", "Itérations", "Multivers", "Prêtes", "En cours"].map((l, i) => `<button class="cr-chip ${i ? "" : "on"}" aria-pressed="${!i}">${l}</button>`).join("")}</div>
+    ${crEmpty()}
+    <div class="row cr-center" style="margin-top:16px"><button class="btn" onclick="crTab('iter')">Itérer une pub</button><button class="btn primary" onclick="crTab('multi')">Nouveau multivers</button></div>`;
+}
+
 boot();

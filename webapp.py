@@ -553,6 +553,15 @@ async def shopify_orders(req: Request):
 
 
 @guard
+async def shopify_products(req: Request):
+    sid = _sid(req)
+    try:
+        return JSONResponse({"products": await cached(("products", sid), 300, lambda: shopify.products(sid))})
+    except Exception as e:  # pas de droit read_products ou boutique non connectée
+        return JSONResponse({"products": [], "error": str(e)[:200]})
+
+
+@guard
 async def invoices_list(req: Request):
     return JSONResponse(await run_in_threadpool(invoices.list_, _sid(req)))
 
@@ -715,6 +724,7 @@ routes = [
     Route("/api/shops/{sid:int}/new-folder", shop_new_folder, methods=["POST"]),
     Route("/api/shops/{sid:int}/shopify", shopify_connect, methods=["POST"]),
     Route("/api/shops/{sid:int}/orders", shopify_orders),
+    Route("/api/shops/{sid:int}/products", shopify_products),
     Route("/api/shops/{sid:int}/invoices", invoices_list),
     Route("/api/shops/{sid:int}/invoices/new", invoice_add, methods=["POST"]),
     Route("/api/invoices/{iid:int}/orders", invoice_orders),
