@@ -216,7 +216,7 @@ async def orders_by_numbers(shop_id: int, nums: list[int]) -> list[dict]:
             seen.add(o["name"]); res.append(o)
     return res
 
-PRODUCTS_Q = "{ products(first:50, sortKey:TITLE, query:\"status:active\"){ nodes{ id title featuredMedia{ preview{ image{ url(transform:{maxWidth:160}) } } } variants(first:10){ nodes{ id title price } } } } }"
+PRODUCTS_Q = "{ products(first:50, sortKey:TITLE, query:\"status:active\"){ nodes{ id title description(truncateAt:900) featuredMedia{ preview{ image{ url(transform:{maxWidth:160}) full: url(transform:{maxWidth:1600}) } } } variants(first:10){ nodes{ id title price } } } } }"
 
 
 async def products(shop_id: int) -> list[dict]:
@@ -225,6 +225,6 @@ async def products(shop_id: int) -> list[dict]:
     out = []
     for p in d["products"]["nodes"]:
         img = ((p.get("featuredMedia") or {}).get("preview") or {}).get("image") or {}
-        out.append({"id": p["id"], "title": p["title"], "image": img.get("url"),
+        out.append({"id": p["id"], "title": p["title"], "image": img.get("url"), "full": img.get("full"), "desc": p.get("description") or "",
                     "variants": [{"id": v["id"], "title": v["title"], "price": v["price"]} for v in p["variants"]["nodes"]]})
     return out

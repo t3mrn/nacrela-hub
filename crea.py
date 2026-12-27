@@ -33,6 +33,10 @@ with core.db() as c:
         c.execute("alter table creas add column perso_id int")
     if "pimgs" not in cols:
         c.execute("alter table creas add column pimgs text")
+    if "parts" not in cols:
+        c.execute("alter table creas add column parts text")
+    if "keep_audio" not in cols:
+        c.execute("alter table creas add column keep_audio int default 0")
     c.execute("create table if not exists persos(id integer primary key, ts text, who text, name text, images text)")
 
 PERSOS = core.DATA / "persos"
@@ -40,6 +44,7 @@ PERSOS.mkdir(parents=True, exist_ok=True)
 MUSE = "muse/video-2-0"
 MUSE_RATE = 6  # crédits/s en 720p (relevé déc. 2026)
 MUSE_MAX = 13  # secondes max par génération avec vidéo de référence
+MUSE_TOTAL = 39  # au-delà de 13 s, la vidéo est tournée en plusieurs morceaux (13 s max chacun) puis recollée
 
 
 def kie_key() -> str:
@@ -153,17 +158,18 @@ def make_sheet(src: Path) -> None:
 
 
 def create_requests(shop_id: int, kind: str, worlds: list[str], product: dict, market: str, lang: str, note: str,
-                    src: Path | None, src_name: str, perso_id: int | None = None, pimgs: list[str] | None = None) -> list[int]:
+                    src: Path | None, src_name: str, perso_id: int | None = None, pimgs: list[str] | None = None,
+                    keep_audio: bool = False) -> list[int]:
     ids = []
-    ref = min(MUSE_MAX, int(duration(src))) if src and src.suffix in (".mp4", ".mov", ".webm", ".m4v") else 0
+    ref = min(MUSE_TOTAL, int(duration(src))) if src and src.suffix in (".mp4", ".mov", ".webm", ".m4v") else 0
     with core.db() as c:
         for w in worlds:
             res, dur = ("720p", max(5, ref or MUSE_MAX)) if w == "ugc" else ("480p", 30)
-            cur = c.execute("insert into creas(ts, who, shop_id, kind, world, product, market, lang, note, src, src_name, status, res, dur, cost, updated, perso_id, pimgs) "
-                            "values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            cur = c.execute("insert into creas(ts, who, shop_id, kind, world, product, market, lang, note, src, src_name, status, res, dur, cost, updated, perso_id, pimgs, keep_audio) "
+                            "values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                             (core.now(), core.WHO.get(), shop_id, kind, w, json.dumps(product, ensure_ascii=False), market, lang,
                              note[:4000], str(src) if src else "", (src_name or "")[:200], "attente_script", res, dur, cost(res, dur, w), core.now(),
-                             perso_id if w == "ugc" else None, json.dumps(pimgs or [])))
+                             perso_id if w == "ugc" else None, json.dumps(pimgs or []), int(bool(keep_audio))))
             ids.append(cur.lastrowid)
     return ids
 
@@ -225,7 +231,11 @@ async def start(cid: int) -> dict:
         raise ValueError(f"Pas assez de crédits Kie : {round(have)} pour {need} nécessaires (kie.ai/billing)")
     prod = json.loads(r["product"] or "{}")
     if r["world"] == "ugc":
-        model, inp = MUSE, await _muse_input(r, prod, key)
+        import math
+        n = max(1, math.ceil(int(r["dur"] or MUSE_MAX) / MUSE_MAX))
+        parts = {"n": n, "i": 0, "seg": round(int(r["dur"] or MUSE_MAX) / n, 2), "imgs": None}
+        model, inp = MUSE, await _muse_input(r, prod, key, parts)
+        _set(cid, parts=json.dumps(parts))
     else:
         model = MODEL
         inp = {"prompt": r["script"], "resolution": r["res"] or "480p", "aspect_ratio": "9:16", "duration": int(r["dur"] or 30),
@@ -259,8 +269,15 @@ async def _upload(path: Path, key: str, folder: str) -> str:
     return url
 
 
-async def _muse_input(r: dict, prod: dict, key: str) -> dict:
-    """UGC Muse 2 : avatar (1-3 photos) + vidéo de référence coupée à la durée, prompt court."""
+def _ffrun(args: list, timeout: int = 600) -> None:
+    rr = subprocess.run(stdin=subprocess.DEVNULL, args=[ffmpeg(), "-nostdin", "-y", "-loglevel", "error", *args], timeout=timeout,
+                        capture_output=True, text=True)
+    if rr.returncode != 0:
+        raise ValueError("Traitement vidéo impossible : " + (rr.stderr or "").strip()[-200:])
+
+
+async def _muse_input(r: dict, prod: dict, key: str, parts: dict) -> dict:
+    """UGC Muse 2 : avatar (1-3 photos) + photos produit + un morceau de la vidéo de référence (13 s max)."""
     from starlette.concurrency import run_in_threadpool
     p = perso(r["perso_id"] or 0)
     if not p or not p["images"]:
@@ -268,24 +285,53 @@ async def _muse_input(r: dict, prod: dict, key: str) -> dict:
     src = Path(r["src"] or "")
     if not src.is_file() or src.suffix not in (".mp4", ".mov", ".webm", ".m4v"):
         raise ValueError("Il faut une vidéo de référence pour l'UGC")
-    dur = int(r["dur"] or MUSE_MAX)
-    ref = DIR / f"ref_{r['id']}.mp4"
-    def trim():
-        rr = subprocess.run(stdin=subprocess.DEVNULL, args=[ffmpeg(), "-nostdin", "-y", "-loglevel", "error", "-i", str(src), "-t", str(dur), "-map", "0:v:0", "-map", "0:a:0?",
-                             "-vf", "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=30,format=yuv420p",
-                             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "2", "-b:a", "128k",
-                             "-movflags", "+faststart", str(ref)], timeout=300, capture_output=True, text=True)
-        if rr.returncode != 0 or not ref.is_file():
-            raise ValueError("Préparation de la vidéo de référence impossible : " + (rr.stderr or "").strip()[-200:])
-    await run_in_threadpool(trim)
-    imgs = [await _upload(Path(x), key, "studio") for x in p["images"][:3] if Path(x).is_file()]
-    imgs += [await _upload(Path(x), key, "studio") for x in json.loads(r.get("pimgs") or "[]")[:max(0, 5 - len(imgs))] if Path(x).is_file()]
-    if prod.get("image", "").startswith("https://") and len(imgs) < 5:
-        imgs.append(prod["image"])
+    i, n, seg = parts["i"], parts["n"], float(parts["seg"])
+    ref = DIR / f"ref_{r['id']}_{i}.mp4"
+    amap = ["-map", "0:a:0?"] if r.get("keep_audio") else ["-an"]
+    await run_in_threadpool(_ffrun, ["-ss", str(i * seg), "-i", str(src), "-t", str(seg), "-map", "0:v:0", *amap,
+                                     "-vf", "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=30,format=yuv420p",
+                                     "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "2",
+                                     "-b:a", "128k", "-movflags", "+faststart", str(ref)])
+    if not parts.get("imgs"):
+        imgs = [await _upload(Path(x), key, "studio") for x in p["images"][:3] if Path(x).is_file()]
+        imgs += [await _upload(Path(x), key, "studio") for x in json.loads(r.get("pimgs") or "[]")[:max(0, 5 - len(imgs))] if Path(x).is_file()]
+        if prod.get("image", "").startswith("https://") and len(imgs) < 5:
+            imgs.append(prod["image"])
+        parts["imgs"] = imgs[:5]
     vid = await _upload(ref, key, "studio")
     ref.unlink(missing_ok=True)
-    return {"prompt": r["script"], "reference_images": imgs[:5], "reference_videos": [vid], "ratio": "9:16",
-            "resolution": "720p", "duration": dur, "nsfw_checker": True}
+    prompt = r["script"]
+    if n > 1:
+        prompt += (f"\n\nThis clip is part {i + 1} of {n} of the same video: same woman, same place, same outfit, same light, "
+                   "it continues seamlessly from the previous part.")
+    return {"prompt": prompt, "reference_images": parts["imgs"], "reference_videos": [vid], "ratio": "9:16",
+            "resolution": "720p", "duration": max(4, round(seg)), "nsfw_checker": True}
+
+
+async def _download(url: str, out: Path) -> None:
+    async with httpx.AsyncClient(timeout=300, follow_redirects=True) as h:
+        async with h.stream("GET", url) as resp:
+            resp.raise_for_status()
+            with out.open("wb") as fh:
+                async for chunk in resp.aiter_bytes(1 << 20):
+                    fh.write(chunk)
+
+
+def _finish_ugc(r: dict, files: list[Path], out: Path) -> None:
+    """Recolle les morceaux et remet le son de la vidéo de référence (sinon les voix se superposent)."""
+    lst = DIR / f"parts_{r['id']}.txt"
+    lst.write_text("".join(f"file '{f}'\n" for f in files))
+    dur = float(r["dur"] or MUSE_MAX)
+    try:
+        audio = ["-t", str(dur), "-i", str(r["src"]), "-map", "0:v:0", "-map", "1:a:0?"] if r.get("keep_audio") else ["-map", "0:v:0", "-map", "0:a:0?"]
+        _ffrun(["-f", "concat", "-safe", "0", "-i", str(lst), *audio,
+                "-vf", "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=30,format=yuv420p", "-c:v", "libx264",
+                "-preset", "veryfast", "-crf", "19", "-c:a", "aac", "-b:a", "192k", "-af", f"afade=t=out:st={max(0, dur - 0.4)}:d=0.4",
+                "-t", str(dur), "-movflags", "+faststart", str(out)], timeout=900)
+    finally:
+        lst.unlink(missing_ok=True)
+        for f in files:
+            f.unlink(missing_ok=True)
 
 
 def watch(cid: int) -> None:
@@ -298,7 +344,7 @@ def watch(cid: int) -> None:
 async def _poll(cid: int) -> None:
     try:
         delay = 10
-        for _ in range(200):  # ~ 40 min max
+        for _ in range(400):  # ~ 1 h 30 max (plusieurs morceaux)
             r = get(cid)
             if not r or r["status"] != "en_cours" or not r["task_id"]:
                 return
@@ -316,12 +362,24 @@ async def _poll(cid: int) -> None:
                 if not urls:
                     _set(cid, status="echec", error="Kie n'a renvoyé aucune vidéo"); return
                 out = DIR / f"crea_{cid}.mp4"
-                async with httpx.AsyncClient(timeout=300, follow_redirects=True) as h:
-                    async with h.stream("GET", urls[0]) as resp:
-                        resp.raise_for_status()
-                        with out.open("wb") as fh:
-                            async for chunk in resp.aiter_bytes(1 << 20):
-                                fh.write(chunk)
+                if r["world"] == "ugc":
+                    from starlette.concurrency import run_in_threadpool
+                    parts = json.loads(r.get("parts") or '{"n": 1, "i": 0, "seg": 13}')
+                    piece = DIR / f"crea_{cid}_p{parts['i']}.mp4"
+                    await _download(urls[0], piece)
+                    if parts["i"] + 1 < parts["n"]:  # morceau suivant
+                        parts["i"] += 1
+                        inp = await _muse_input(r, json.loads(r["product"] or "{}"), key, parts)
+                        j2 = await _kie("POST", "https://api.kie.ai/api/v1/jobs/createTask", key, {"model": MUSE, "input": inp})
+                        if j2.get("code") != 200:
+                            _set(cid, status="echec", error="Kie a refusé le morceau suivant : " + str(j2.get("msg") or j2)[:200]); return
+                        _set(cid, task_id=j2["data"]["taskId"], parts=json.dumps(parts))
+                        delay = 10
+                        continue
+                    files = [DIR / f"crea_{cid}_p{k}.mp4" for k in range(parts["n"])]
+                    await run_in_threadpool(_finish_ugc, r, files, out)
+                else:
+                    await _download(urls[0], out)
                 _set(cid, status="prete", video=str(out), error=None)
                 return
             if st == "fail":
@@ -478,18 +536,25 @@ CREA_METHODE = (
 
 
 UGC_METHODE = (
-    "UGC Muse 2 (muse/video-2-0) : le prompt doit rester COURT (6 à 10 lignes) : trop de détails abîment la vidéo. "
-    "Muse reçoit les photos du perso (@Image1, @Image2…), la photo du produit en dernière image, et la vidéo de référence "
-    "@Video1 (gestes, timing, son). Structure : 1) « MOST IMPORTANT: the woman is EXACTLY the person of @Image1 and @Image2, "
-    "same face from first to last frame. The person in @Video1 is a different person: copy ONLY her movements, NEVER her face. » "
-    "2) « She copies @Video1: same moves, same timing, same mouth movements, perfectly lip-synced to the sound of @Video1. » "
-    "3) l'histoire voulue en une ou deux phrases simples, avec le produit de la dernière image tenu ou montré (exactement "
-    "le même, sans logo inventé). 4) « Natural proportions, head NOT oversized. Raw iPhone footage, not cinematic. Keep exactly "
-    "the sound of @Video1, no added voice, no text, no subtitles. » Ne jamais utiliser le visage d'une vraie personne sans son "
-    "accord ; logos de marques et sons sous droits = organique seulement.")
+    "UGC Muse 2 (muse/video-2-0) : prompt court et clair (8 à 14 lignes) : trop de détails abîment la vidéo. "
+    "Muse reçoit les photos du perso (@Image1, @Image2…), puis les photos du produit (dernières images), et la vidéo de "
+    "référence @Video1. Toujours : 1) « MOST IMPORTANT: the woman is EXACTLY the person of @Image1 (and @Image2), same face from "
+    "first to last frame. The person in @Video1 is a different person: copy ONLY her movements, framing and place, NEVER her face, "
+    "hair, glasses or clothes. » 2) LE LIEU ET L'ACTION = ceux de @Video1 et de l'idée (ex. si la référence est filmée dans une "
+    "voiture, écris « in her car, sitting in the driver's seat »), jamais un autre décor. 3) LE PRODUIT est utilisé exactement comme "
+    "il marche selon sa fiche et ses photos (ex. un stylo de vernis : elle peint l'ongle directement avec la pointe du stylo comme un "
+    "feutre, NO bottle, NO separate brush), exactement le même que sur les photos, sans logo inventé ; les temps (séchage…) sont "
+    "ceux de la fiche, jamais inventés. 4) LE SON : si « son de la référence » est demandé, « She copies @Video1: same moves, same "
+    "timing, perfectly lip-synced to the sound of @Video1. Keep exactly the sound of @Video1, no added voice. » ; SINON (par défaut) "
+    "« Copy only the movements and timing of @Video1, NOT its sound. She speaks [LANGUE], natural native voice, perfectly lip-synced "
+    "to her own words: » puis 2 à 4 répliques courtes et naturelles DANS LA LANGUE DU MARCHÉ entre « », minutées (0-4 s, 4-9 s…), "
+    "rien d'inventé (pas de prix ni de chiffre à l'oral). 5) « Natural proportions, head NOT oversized. Raw iPhone footage, not "
+    "cinematic, no music, no text, no subtitles. » Logos de marques et sons sous droits = organique seulement.")
 
 
 # ---------------- Claude écrit les scripts tout seul (clé API Anthropic dans Réglages) ----------------
+LANG_NAMES = {"fr": "French (français)", "de": "German (allemand)", "en": "English (anglais)", "it": "Italian (italien)",
+              "es": "Spanish (espagnol)", "nl": "Dutch (néerlandais)"}
 CLAUDE_FILE = core.DATA / "claude_key"
 CLAUDE_MODEL = "claude-sonnet-5-5"
 _WRITING: set[int] = set()
@@ -541,7 +606,10 @@ def _brief(r: dict) -> list:
     world = r["world"]
     txt = (f"Demande n°{r['id']} — style : {WORLDS.get(world, world)} ({world}).\n"
            f"Type : {'refaire la pub d’un concurrent (planche jointe)' if r['kind'] == 'multi' else 'idée de l’utilisateur'}\n"
-           f"Produit : {prod.get('title') or '?'}\nMarché : {r['market']} — langue des répliques : {r['lang'] or 'fr'}\n"
+           f"Produit : {prod.get('title') or '?'}\n"
+           f"Fiche du produit (comment il marche, à respecter) : {prod.get('desc') or '(non fournie)'}\n"
+           f"Marché : {r['market']} — langue des répliques : {LANG_NAMES.get(r['lang'] or 'fr', r['lang'])}\n"
+           + (f"Son : {'garder le son de la vidéo de référence (playback)' if r.get('keep_audio') else 'elle parle elle-même dans la langue du marché (NE PAS copier le son de la référence)'}\n" if world == "ugc" else "") +
            f"Durée de la vidéo : {r['dur']} s\n"
            f"Idée / consignes de l'utilisateur : {r['note'] or '(aucune)'}\n")
     content: list = [{"type": "text", "text": txt}]
@@ -580,8 +648,9 @@ async def write_script(cid: int, extra: str = "") -> None:
         world = r["world"]
         skill = skill_text(world) or ("Méthode : " + (UGC_METHODE if world == "ugc" else CREA_METHODE))
         if world == "ugc":
-            fmt = ("Écris le prompt Muse 2 final, COURT (6 à 10 lignes, en anglais), qui référence @Image1… pour le perso, "
-                   "la ou les dernières images pour le produit, et @Video1 pour les gestes, le timing et le son.")
+            fmt = ("Écris le prompt Muse 2 final (en anglais, sauf les répliques dans la langue du marché), court et clair, qui "
+                   "référence @Image1… pour le perso, les dernières images pour le produit, et @Video1 pour les gestes, le cadrage et le lieu. "
+                   "Respecte la ligne « Son » de la demande.")
         else:
             fmt = ("Écris le prompt Seedance 2.5 final et complet (mise en scène en anglais, répliques dans la langue du marché entre « »), "
                    "avec la description anglaise précise du produit d'après sa photo à la place de {{PRODUIT}} et la marque à la place de {{MARQUE}}.")

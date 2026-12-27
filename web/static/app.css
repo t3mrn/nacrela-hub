@@ -1192,3 +1192,4 @@ img.cr-tv,img.cr-pv,img.cr-sv{object-fit:cover}
 .cr-pimg.add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1.5px dashed #D9A7B6;background:rgba(255,255,255,.6);box-shadow:none;color:#B42A5C;font:600 12px var(--sans);cursor:pointer}
 .cr-pimg.add .cr-up{width:32px;height:32px}
 body.galaxy .cr-pimg.add{background:rgba(255,255,255,.05);border-color:rgba(190,170,255,.4);color:#C9B6FF}
+.cr-check{display:flex;align-items:flex-start;gap:10px;margin-top:12px;font-size:13px;line-height:1.4;color:var(--ink2);cursor:pointer}.cr-check input{margin-top:2px;width:17px;height:17px;accent-color:#E0428F;flex:none}

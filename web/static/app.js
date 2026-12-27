@@ -1125,7 +1125,7 @@ function crFiles(list) {
 }
 function crURL(f) { if (!(f instanceof Blob)) return ""; if (!f._u) f._u = URL.createObjectURL(f); return f._u; }
 function crVid(f, cls = "") { const u = crURL(f); if (u && /^image\//.test(f.type)) return `<img class="${cls}" src="${u}" alt="">`; return u ? `<video class="${cls}" src="${u}" autoplay muted loop playsinline preload="metadata" onloadedmetadata="crDur(this)"></video>` : `<span class="${cls} cr-vph"></span>`; }
-function crDur(v) { const s = Math.round(v.duration || 0), el = v.closest("[data-dur]"); if (el && s) el.querySelector(".cr-dur").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
+function crDur(v) { const s = Math.round(v.duration || 0), el = v.closest("[data-dur]"); const c = crState(); if (s && c.refDur !== Math.min(s, 39)) { c.refDur = Math.min(s, 39); const dk = $("#crDock"); if (dk) dk.innerHTML = crDock(); } if (el && s) el.querySelector(".cr-dur").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
 function crPimgAdd(list) { crKeep(); const c = crState(); c.pimgs = [...(c.pimgs || []), ...[...list].filter(f => /^image\/(jpeg|png|webp)$/.test(f.type))].slice(0, 3); drawCreatives(); }
 function crRemove(i) { const c = crState(), f = c.files[i]; if (f && f._u) URL.revokeObjectURL(f._u); c.files.splice(i, 1); drawCreatives(); }
 function crDrop(e) { e.preventDefault(); e.currentTarget.classList.remove("over"); crFiles(e.dataTransfer.files); }
@@ -1147,8 +1147,8 @@ async function crLaunch() {
     for (const f of (c.files.length ? c.files : [null])) {
       const fd = new FormData();
       if (f) fd.append("file", f, f.name); fd.append("kind", multi ? "multi" : "idee"); if (!multi) fd.append("idea", c.idea.trim()); fd.append("worlds", JSON.stringify(worlds));
-      fd.append("product", JSON.stringify({ id: p.id || "", title: p.title || "", image: p.image || "" }));
-      fd.append("market", c.market); fd.append("lang", c.lang); fd.append("note", c.note || ""); if (c.perso) fd.append("perso_id", c.perso); (c.pimgs || []).forEach(p => fd.append("pimgs", p, p.name));
+      fd.append("product", JSON.stringify({ id: p.id || "", title: p.title || "", image: p.image || "", full: p.full || "", desc: p.desc || "" }));
+      fd.append("market", c.market); fd.append("lang", c.lang); fd.append("note", c.note || ""); if (c.perso) fd.append("perso_id", c.perso); if (c.keepAudio) fd.append("keep_audio", "1"); (c.pimgs || []).forEach(p => fd.append("pimgs", p, p.name));
       await crUpload(`/api/shops/${S.shop.id}/creas/new`, fd, pc => { if (f) toast(`Envoi de ${f.name}… ${pc} %`); });
       n += worlds.length;
     }
@@ -1188,14 +1188,15 @@ function crDropzone(multi) {
       <input type="file" accept="video/mp4,video/quicktime,video/webm${multi ? "" : ",image/jpeg,image/png,image/webp"}" hidden onchange="crFiles(this.files)">
       <span class="cr-up"><svg viewBox="0 0 24 24"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg></span>
       <b>${multi ? "Dépose la pub qui a marché" : crState().worlds.has("ugc") ? "Dépose ta vidéo de référence" : "Dépose une inspiration"}</b>
-      <span class="muted">${multi ? "Une vidéo · MP4, MOV ou WebM" : crState().worlds.has("ugc") ? "La vidéo à copier (gestes, timing, son) · MP4, MOV ou WebM" : "Une vidéo ou une photo · MP4, MOV, WebM, JPG ou PNG"}</span>
+      <span class="muted">${multi ? "Une vidéo · MP4, MOV ou WebM" : crState().worlds.has("ugc") ? "La vidéo à copier (gestes, cadrage, lieu) · MP4, MOV ou WebM" : "Une vidéo ou une photo · MP4, MOV, WebM, JPG ou PNG"}</span>
     </label>${list}`;
 }
 function crDock() {
   const c = crState(), ws = [...c.worlds].filter(w => crReady(w)), names = Object.fromEntries(CR_WORLDS.map(w => [w[0], w[1]]));
-  const tot = ws.reduce((a, w) => a + (w === "ugc" ? 6 * 13 : CR_SEC * CR_PER_S), 0);
+  const ugcS = c.files[0] && c.refDur ? c.refDur : 13;
+  const tot = ws.reduce((a, w) => a + (w === "ugc" ? 6 * ugcS : CR_SEC * CR_PER_S), 0);
   return `<div class="cr-dock-l">${ws.length ? ws.map((w, i) => `<span class="cr-dock-tag" style="--d:${CR_NEON[CR_WORLDS.findIndex(x => x[0] === w) % CR_NEON.length][0]}">${esc(names[w] || w)}</span>`).join("") : `<span class="cr-dock-none">Choisis un style</span>`}
-      <small>${ws.length} vidéo${ws.length > 1 ? "s" : ""}${ws.includes("ugc") ? " · UGC calé sur ta référence (13 s max)" : ""}</small></div>
+      <small>${ws.length} vidéo${ws.length > 1 ? "s" : ""}${ws.includes("ugc") ? ` · UGC ${c.files[0] && c.refDur ? c.refDur + " s, " : ""}calé sur ta référence (39 s max)${c.keepAudio ? " · son de la référence" : ` · elle parle ${(CR_MARKET_LANG[c.market] || "").toLowerCase()}`}` : ""}</small></div>
     <div class="cr-dock-c"><b>${tot}</b><small>crédits Kie</small></div>
     <button class="cr-dock-go" ${ws.length ? "" : "disabled"} onclick="crLaunch()">${ic("sparkle")}<span>Créer ma créa</span></button>`;
 }
@@ -1248,7 +1249,8 @@ function crIter() {
     ${crWorldGrid()}
     ${c.worlds.has("ugc") ? `<div class="cr-ugc">
       <div><span class="cr-lbl">1. Ton perso <span class="muted">(1 à 3 photos de ton avatar)</span></span><div id="crPersos" class="cr-persos">Chargement…</div></div>
-      <div><span class="cr-lbl">2. Ta vidéo de référence <span class="muted">(gestes, timing et son à copier · 13 s max)</span></span>${crDropzone(false)}</div>
+      <div><span class="cr-lbl">2. Ta vidéo de référence <span class="muted">(les gestes, le cadrage et le lieu à copier · 39 s max)</span></span>${crDropzone(false)}
+        <label class="cr-check"><input type="checkbox" ${c.keepAudio ? "checked" : ""} onchange="crKeep();crState().keepAudio=this.checked;$('#crDock').innerHTML=crDock()"><span><b>Garder le son de la référence</b> (trend, playback). Sinon, elle parle elle-même en ${esc((CR_MARKET_LANG[c.market] || "").toLowerCase())}.</span></label></div>
     </div>
     <div class="cr-ideaset">${crSettings(false, true)}</div>` : `
     <div class="cr-ideaset">${crSettings(false, true)}

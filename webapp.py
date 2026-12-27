@@ -795,9 +795,12 @@ async def creas_new(req: Request):
         product = json.loads(form.get("product") or "{}")
     except ValueError:
         product = {}
-    product = {k: str(product.get(k, ""))[:500] for k in ("id", "title", "image")}
-    if product["image"] and not product["image"].startswith("https://"):
-        product["image"] = ""
+    product = {k: str(product.get(k, "") or "")[:1000] for k in ("id", "title", "image", "full", "desc")}
+    for k in ("image", "full"):
+        if product[k] and not product[k].startswith("https://"):
+            product[k] = ""
+    if product["full"]:
+        product["image"] = product["full"]  # la vraie photo (pas la miniature) pour Kie
     dest, name = None, ""
     if has_file:
         dest, name = crea.DIR / f"src_{pysecrets.token_hex(8)}{Path(up.filename).suffix.lower()}", up.filename
@@ -829,7 +832,7 @@ async def creas_new(req: Request):
             dest.unlink(missing_ok=True)
         return JSONResponse({"error": "Pour l'UGC : choisis un perso et ajoute une vidéo de référence"}, status_code=400)
     ids = crea.create_requests(shop["id"], kind, worlds, product, str(form.get("market") or "")[:40], str(form.get("lang") or "")[:10],
-                               note, dest, name, pid, pimgs)
+                               note, dest, name, pid, pimgs, form.get("keep_audio") == "1")
     core.log("crea_request", {"ids": ids, "worlds": worlds, "kind": kind})
     crea.write_later(ids)
     return JSONResponse({"ids": ids})
