@@ -776,7 +776,7 @@ async def creas_list(req: Request):
 @guard
 async def creas_new(req: Request):
     shop = core.shop(_sid(req))
-    form = await req.form(max_files=1, max_fields=12, max_part_size=64 * 1024)
+    form = await req.form(max_files=4, max_fields=14, max_part_size=64 * 1024)
     kind = "multi" if form.get("kind") == "multi" else "idee"
     up = form.get("file")
     has_file = bool(up is not None and getattr(up, "filename", ""))
@@ -809,6 +809,17 @@ async def creas_new(req: Request):
                     fh.close(); dest.unlink(missing_ok=True)
                     return JSONResponse({"error": "Fichier trop lourd (600 Mo max)"}, status_code=400)
                 fh.write(chunk)
+    pimgs = []
+    for u in form.getlist("pimgs")[:3]:
+        ext = Path(getattr(u, "filename", "") or "").suffix.lower()
+        if ext not in (".jpg", ".jpeg", ".png", ".webp"):
+            continue
+        data = await u.read(15 * 1024 * 1024 + 1)
+        if len(data) > 15 * 1024 * 1024:
+            continue
+        f = crea.DIR / f"pimg_{pysecrets.token_hex(8)}{ext}"
+        f.write_bytes(data)
+        pimgs.append(str(f))
     if dest and dest.suffix in _VID_EXT:
         await run_in_threadpool(crea.make_sheet, dest)
     note = idea if kind == "idee" else str(form.get("note") or "")
@@ -818,7 +829,7 @@ async def creas_new(req: Request):
             dest.unlink(missing_ok=True)
         return JSONResponse({"error": "Pour l'UGC : choisis un perso et ajoute une vidéo de référence"}, status_code=400)
     ids = crea.create_requests(shop["id"], kind, worlds, product, str(form.get("market") or "")[:40], str(form.get("lang") or "")[:10],
-                               note, dest, name, pid)
+                               note, dest, name, pid, pimgs)
     core.log("crea_request", {"ids": ids, "worlds": worlds, "kind": kind})
     return JSONResponse({"ids": ids})
 

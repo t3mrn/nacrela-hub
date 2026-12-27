@@ -31,6 +31,8 @@ with core.db() as c:
     cols = {r[1] for r in c.execute("pragma table_info(creas)")}
     if "perso_id" not in cols:
         c.execute("alter table creas add column perso_id int")
+    if "pimgs" not in cols:
+        c.execute("alter table creas add column pimgs text")
     c.execute("create table if not exists persos(id integer primary key, ts text, who text, name text, images text)")
 
 PERSOS = core.DATA / "persos"
@@ -104,6 +106,7 @@ def _row(r) -> dict:
     d = dict(r)
     d["product"] = json.loads(d["product"] or "{}")
     d["has_src"] = bool(d.pop("src", None))
+    d["n_pimgs"] = len(json.loads(d.pop("pimgs", None) or "[]"))
     d["has_video"] = bool(d.pop("video", None))
     d["world_name"] = WORLDS.get(d["world"], d["world"])
     if d.get("perso_id"):
@@ -149,17 +152,17 @@ def make_sheet(src: Path) -> None:
 
 
 def create_requests(shop_id: int, kind: str, worlds: list[str], product: dict, market: str, lang: str, note: str,
-                    src: Path | None, src_name: str, perso_id: int | None = None) -> list[int]:
+                    src: Path | None, src_name: str, perso_id: int | None = None, pimgs: list[str] | None = None) -> list[int]:
     ids = []
     ref = min(MUSE_MAX, int(duration(src))) if src and src.suffix in (".mp4", ".mov", ".webm", ".m4v") else 0
     with core.db() as c:
         for w in worlds:
             res, dur = ("720p", max(5, ref or MUSE_MAX)) if w == "ugc" else ("480p", 30)
-            cur = c.execute("insert into creas(ts, who, shop_id, kind, world, product, market, lang, note, src, src_name, status, res, dur, cost, updated, perso_id) "
-                            "values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            cur = c.execute("insert into creas(ts, who, shop_id, kind, world, product, market, lang, note, src, src_name, status, res, dur, cost, updated, perso_id, pimgs) "
+                            "values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                             (core.now(), core.WHO.get(), shop_id, kind, w, json.dumps(product, ensure_ascii=False), market, lang,
                              note[:4000], str(src) if src else "", (src_name or "")[:200], "attente_script", res, dur, cost(res, dur, w), core.now(),
-                             perso_id if w == "ugc" else None))
+                             perso_id if w == "ugc" else None, json.dumps(pimgs or [])))
             ids.append(cur.lastrowid)
     return ids
 
@@ -226,8 +229,11 @@ async def start(cid: int) -> dict:
         model = MODEL
         inp = {"prompt": r["script"], "resolution": r["res"] or "480p", "aspect_ratio": "9:16", "duration": int(r["dur"] or 30),
                "generate_audio": True}
+        refs = [await _upload(Path(x), key, "studio") for x in json.loads(r.get("pimgs") or "[]")[:3] if Path(x).is_file()]
         if prod.get("image", "").startswith("https://"):
-            inp["reference_image_urls"] = [prod["image"]]
+            refs.append(prod["image"])
+        if refs:
+            inp["reference_image_urls"] = refs[:4]
     j = await _kie("POST", "https://api.kie.ai/api/v1/jobs/createTask", key, {"model": model, "input": inp})
     if j.get("code") != 200:
         raise ValueError("Kie a refusé : " + str(j.get("msg") or j)[:200])
@@ -266,8 +272,9 @@ async def _muse_input(r: dict, prod: dict, key: str) -> dict:
     await run_in_threadpool(lambda: subprocess.run(
         [ffmpeg(), "-y", "-loglevel", "error", "-i", str(src), "-t", str(dur), "-vf", "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=30",
          "-c:v", "libx264", "-crf", "20", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(ref)], timeout=300, check=True))
-    imgs = [await _upload(Path(x), key, "studio") for x in p["images"] if Path(x).is_file()]
-    if prod.get("image", "").startswith("https://"):
+    imgs = [await _upload(Path(x), key, "studio") for x in p["images"][:3] if Path(x).is_file()]
+    imgs += [await _upload(Path(x), key, "studio") for x in json.loads(r.get("pimgs") or "[]")[:max(0, 5 - len(imgs))] if Path(x).is_file()]
+    if prod.get("image", "").startswith("https://") and len(imgs) < 5:
         imgs.append(prod["image"])
     vid = await _upload(ref, key, "studio")
     ref.unlink(missing_ok=True)
@@ -337,7 +344,10 @@ def delete(cid: int) -> None:
     with core.db() as c:
         c.execute("delete from creas where id=?", (cid,))
         still = c.execute("select 1 from creas where src=?", (r["src"],)).fetchone()
-    for p in [r.get("video")] + ([r["src"], str(Path(r["src"]).with_suffix(".jpg"))] if r.get("src") and not still else []):
+        pim = r.get("pimgs") or "[]"
+        still_p = pim != "[]" and c.execute("select 1 from creas where pimgs=?", (pim,)).fetchone()
+    for p in [r.get("video")] + ([r["src"], str(Path(r["src"]).with_suffix(".jpg"))] if r.get("src") and not still else []) + \
+            ([] if still_p else json.loads(pim)):
         if p:
             Path(p).unlink(missing_ok=True)
 

@@ -207,6 +207,10 @@ def creas_a_scripter(shop_id: int = 0, limit: int = 3) -> list:
         if Image and sheet and os.path.isfile(sheet):
             out.append(f"Planche (1 image/s) de la vidéo de la demande {r['id']} :")
             out.append(Image(path=sheet))
+        for i, x in enumerate(json.loads(full.get("pimgs") or "[]")[:3], 1):
+            if Image and os.path.isfile(x):
+                out.append(f"Photo du produit {i} (demande {r['id']}) : décris-le d'après ces photos, exactement pareil :")
+                out.append(Image(path=x))
         if Image and r["world"] == "ugc" and full.get("perso_id"):
             pz = crea.perso(full["perso_id"])
             for i, x in enumerate((pz or {}).get("images", [])[:2], 1):

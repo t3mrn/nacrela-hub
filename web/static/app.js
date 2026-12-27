@@ -1111,6 +1111,7 @@ function crFiles(list) {
 function crURL(f) { if (!(f instanceof Blob)) return ""; if (!f._u) f._u = URL.createObjectURL(f); return f._u; }
 function crVid(f, cls = "") { const u = crURL(f); if (u && /^image\//.test(f.type)) return `<img class="${cls}" src="${u}" alt="">`; return u ? `<video class="${cls}" src="${u}" autoplay muted loop playsinline preload="metadata" onloadedmetadata="crDur(this)"></video>` : `<span class="${cls} cr-vph"></span>`; }
 function crDur(v) { const s = Math.round(v.duration || 0), el = v.closest("[data-dur]"); if (el && s) el.querySelector(".cr-dur").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
+function crPimgAdd(list) { crKeep(); const c = crState(); c.pimgs = [...(c.pimgs || []), ...[...list].filter(f => /^image\/(jpeg|png|webp)$/.test(f.type))].slice(0, 3); drawCreatives(); }
 function crRemove(i) { const c = crState(), f = c.files[i]; if (f && f._u) URL.revokeObjectURL(f._u); c.files.splice(i, 1); drawCreatives(); }
 function crDrop(e) { e.preventDefault(); e.currentTarget.classList.remove("over"); crFiles(e.dataTransfer.files); }
 function crKeep() { const c = crState(), n = $("#crNote"), w = $("#crCustom"), i = $("#crIdea"); if (n) c.note = n.value; if (w) c.custom = w.value; if (i) c.idea = i.value; }
@@ -1132,11 +1133,11 @@ async function crLaunch() {
       const fd = new FormData();
       if (f) fd.append("file", f, f.name); fd.append("kind", multi ? "multi" : "idee"); if (!multi) fd.append("idea", c.idea.trim()); fd.append("worlds", JSON.stringify(worlds));
       fd.append("product", JSON.stringify({ id: p.id || "", title: p.title || "", image: p.image || "" }));
-      fd.append("market", c.market); fd.append("lang", c.lang); fd.append("note", c.note || ""); if (c.perso) fd.append("perso_id", c.perso);
+      fd.append("market", c.market); fd.append("lang", c.lang); fd.append("note", c.note || ""); if (c.perso) fd.append("perso_id", c.perso); (c.pimgs || []).forEach(p => fd.append("pimgs", p, p.name));
       await crUpload(`/api/shops/${S.shop.id}/creas/new`, fd, pc => { if (f) toast(`Envoi de ${f.name}… ${pc} %`); });
       n += worlds.length;
     }
-    c.files = []; c.step = 1; c.idea = "";
+    c.files = []; c.pimgs = []; c.step = 1; c.idea = "";
     toast(`${n} demande${n > 1 ? "s" : ""} envoyée${n > 1 ? "s" : ""} ✓ Demande à Claude d’écrire les scripts`);
     location.hash = "#mes-creas";
   } catch (e) { toast(e.message, true); if (btn) btn.disabled = false; }
@@ -1200,7 +1201,10 @@ function crSettings(multi, noNote) {
       <div><span class="cr-lbl">Produit de la nouvelle pub</span>${crProductField()}</div>
       <div><span class="cr-lbl">Pays et langue de la pub</span><button type="button" class="cr-select cr-pick" aria-haspopup="listbox" onclick="crPick(event,this,'market')">${crFlag(c.market)}<span class="cr-val">${esc(c.market)} <small class="cr-lang">· ${esc(CR_MARKET_LANG[c.market] || "")}</small></span>${ic("down")}</button></div>
     </div>
-    <p class="cr-hint">Produits de la boutique ouverte : <b>${esc(S.shop.name)}</b>. Change de boutique en haut à gauche.</p>${noNote ? "" : `
+    <p class="cr-hint">Produits de la boutique ouverte : <b>${esc(S.shop.name)}</b>. Change de boutique en haut à gauche.</p>
+    <span class="cr-lbl">Photos du produit <span class="muted">(facultatif, 3 max : sous plusieurs angles, en main… la photo Shopify est déjà prise)</span></span>
+    <div class="cr-pimgs">${(c.pimgs || []).map((f, i) => `<div class="cr-pimg"><img src="${crURL(f)}" alt=""><button type="button" aria-label="Retirer la photo" onclick="crState().pimgs.splice(${i},1);drawCreatives()">×</button></div>`).join("")}
+      ${(c.pimgs || []).length < 3 ? `<label class="cr-pimg add"><span class="cr-up"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span>Ajouter</span><input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onchange="crPimgAdd(this.files)"></label>` : ""}</div>${noNote ? "" : `
     <label class="cr-lbl" for="crNote">Tes consignes</label>
     <textarea id="crNote" class="cr-field" rows="3" placeholder="${multi ? "Elles passent avant tout, dans chaque univers : une durée, un ton, une scène à garder…" : "Facultatif : un angle, un persona, une offre, ce qu’on doit voir…"}">${esc(c.note)}</textarea>
     <p class="cr-hint">Elles passent avant tout le reste.</p>`}`;
