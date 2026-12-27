@@ -190,11 +190,13 @@ function toggleMenu(e, btn) {
 function setShop(id) { S.inv = null; S.olist = []; S.shop = S.me.shops.find(s => s.id === id); S.folder = null; S.q = ""; clearSel(); try { localStorage.setItem("nh_shop", id); } catch {} fillShops(); route(); }
 function route() {
   const v = (location.hash || "#bibliotheque").slice(1);
-  document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", a.dataset.v === v));
+  const isCr = CR_VIEWS.includes(v);
+  document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", a.dataset.v === v || (a.dataset.group === "cr" && isCr)));
+  $("#crSub")?.classList.toggle("open", isCr);
   if (v !== "bibliotheque") $("#selbar").hidden = true;
   if (v !== "factures") S.inv = null;
-  if (v !== "creatives") S.cr = null;
-  S.rt++; S.view = { bibliotheque: viewLibrary, planning: viewPlanning, publie: viewPublished, comptes: viewAccounts, reglages: viewSettings, commandes: viewOrders, factures: viewInvoices, creatives: viewCreatives }[v] || viewLibrary;
+  if (!isCr) S.cr = null;
+  S.rt++; S.view = { bibliotheque: viewLibrary, planning: viewPlanning, publie: viewPublished, comptes: viewAccounts, reglages: viewSettings, commandes: viewOrders, factures: viewInvoices, creatives: viewCreatives, multivers: viewCreatives, "mes-creas": viewCreatives }[v] || viewLibrary;
   $("#view").classList.toggle("fit", v === "planning");
   S.view();
   window.scrollTo(0, 0);
@@ -711,6 +713,7 @@ addEventListener("resize", () => requestAnimationFrame(fitNotifs));
 /* glisser à la souris (clic maintenu) pour faire défiler, comme au doigt */
 function dragScroll(sc) {
   if (!sc) return;
+  dragScroll._ac?.abort(); const ac = dragScroll._ac = new AbortController(), sig = { signal: ac.signal }; /* une seule paire d'écouteurs globaux à la fois */
   let st = null;
   sc.addEventListener("pointerdown", e => { if (e.pointerType !== "mouse" || e.button !== 0) return; st = { y: e.clientY, top: sc.scrollTop, moved: false }; });
   window.addEventListener("pointermove", e => {
@@ -718,12 +721,12 @@ function dragScroll(sc) {
     const dy = e.clientY - st.y;
     if (!st.moved && Math.abs(dy) > 4) { st.moved = true; sc.classList.add("dragging"); }
     if (st.moved) { sc.scrollTop = st.top - dy; e.preventDefault(); }
-  });
+  }, sig);
   window.addEventListener("pointerup", () => {
     if (!st) return;
     const moved = st.moved; st = null; sc.classList.remove("dragging");
     if (moved) { sc.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); }, { capture: true, once: true }); }
-  });
+  }, sig);
   sc.addEventListener("dragstart", e => e.preventDefault());
 }
 function openNotifs() {
@@ -1060,20 +1063,34 @@ async function crProducts() {
   catch (e) { c.products = []; c.perr = e.message; }
   if (!c.product && c.products[0]) c.product = c.products[0].id;
 }
+const CR_VIEWS = ["creatives", "multivers", "mes-creas"], CR_HASH = { iter: "creatives", multi: "multivers", mine: "mes-creas" };
 async function viewCreatives() {
-  const c = crState(), rt = S.rt;
+  const c = crState(), rt = S.rt, h = (location.hash || "").slice(1);
+  const t = Object.keys(CR_HASH).find(k => CR_HASH[k] === h) || "iter";
+  if (c.tab !== t) { c.tab = t; c.step = 1; if (t === "multi" && c.files.length > 1) c.files = c.files.slice(0, 1); }
   drawCreatives();
   await crProducts();
-  if (rt === S.rt && location.hash === "#creatives") drawCreatives();
+  if (rt === S.rt && CR_VIEWS.includes((location.hash || "").slice(1))) drawCreatives();
 }
-function crTab(t) { const c = crState(); c.tab = t; c.step = 1; drawCreatives(); scrollTo(0, 0); }
+function crTab(t) { const c = crState(); if ((location.hash || "").slice(1) === CR_HASH[t]) { c.step = 1; drawCreatives(); scrollTo(0, 0); } else location.hash = "#" + CR_HASH[t]; }
 function crSet(k, v) { const c = crState(); c[k] = v; if (k === "market") c.lang = (CR_LANGS.find(x => x[1] === CR_MARKET_LANG[v]) || ["de"])[0]; drawCreatives(); }
-function crWorld(id) { const c = crState(); c.worlds.has(id) ? c.worlds.delete(id) : c.worlds.add(id); drawCreatives(); }
+function crWorld(id) {
+  const c = crState(), on = !c.worlds.has(id); on ? c.worlds.add(id) : c.worlds.delete(id);
+  const b = document.querySelector(`.cr-world[data-w="${id}"]`), bar = document.querySelector(".cr-bar");
+  if (!b || !bar) return drawCreatives();
+  b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
+  const t = b.querySelector(".cr-tick"); if (on && !t) b.querySelector(".cr-art").insertAdjacentHTML("afterend", `<span class="cr-tick">${ic("check")}</span>`); else if (!on && t) t.remove();
+  const n = c.worlds.size; bar.querySelector(".muted").innerHTML = `<b>${n}</b> univers · <b>${n}</b> pub${n > 1 ? "s" : ""} à tester`; bar.querySelector(".cr-go").disabled = !n;
+}
 function crFiles(list) {
   const c = crState(); const ok = [...list].filter(f => /^video\//.test(f.type) || /\.(mp4|mov|webm)$/i.test(f.name));
   if (!ok.length) return toast("Glisse une vidéo MP4, MOV ou WebM", true);
   c.files = [...c.files, ...ok].slice(0, c.tab === "multi" ? 1 : 10); drawCreatives();
 }
+function crURL(f) { if (!(f instanceof Blob)) return ""; if (!f._u) f._u = URL.createObjectURL(f); return f._u; }
+function crVid(f, cls = "") { const u = crURL(f); return u ? `<video class="${cls}" src="${u}" autoplay muted loop playsinline preload="metadata" onloadedmetadata="crDur(this)"></video>` : `<span class="${cls} cr-vph"></span>`; }
+function crDur(v) { const s = Math.round(v.duration || 0), el = v.closest("[data-dur]"); if (el && s) el.querySelector(".cr-dur").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
+function crRemove(i) { const c = crState(), f = c.files[i]; if (f && f._u) URL.revokeObjectURL(f._u); c.files.splice(i, 1); drawCreatives(); }
 function crDrop(e) { e.preventDefault(); e.currentTarget.classList.remove("over"); crFiles(e.dataTransfer.files); }
 function crKeep() { const c = crState(), n = $("#crNote"), w = $("#crCustom"); if (n) c.note = n.value; if (w) c.custom = w.value; }
 function crLaunch() {
@@ -1094,7 +1111,11 @@ function crProductField() {
 }
 function crDropzone(multi) {
   const c = crState();
-  const list = c.files.length ? `<div class="cr-files">${c.files.map((f, i) => `<span class="cr-file"><i></i><b>${esc(f.name)}</b><small>${fmtSize(f.size)}</small><button type="button" aria-label="Retirer" onclick="crState().files.splice(${i},1);drawCreatives()">×</button></span>`).join("")}</div>` : "";
+  if (multi && c.files.length) { const f = c.files[0];
+    return `<div class="cr-pubcard" data-dur>${crVid(f, "cr-pv")}<div class="cr-pi"><small>Ta pub de départ</small><b title="${esc(f.name)}">${esc(f.name)}</b>
+      <span class="cr-meta"><span class="cr-dur">—</span><i></i>${fmtSize(f.size)}</span>
+      <span class="row"><label class="btn ghost sm">Changer<input type="file" accept="video/mp4,video/quicktime,video/webm" hidden onchange="crState().files=[];crFiles(this.files)"></label><button type="button" class="btn ghost sm" onclick="crRemove(0)">Retirer</button></span></div></div>`; }
+  const list = c.files.length ? `<div class="cr-thumbs">${c.files.map((f, i) => `<div class="cr-thumb" data-dur>${crVid(f, "cr-tv")}<span class="cr-tn"><b title="${esc(f.name)}">${esc(f.name)}</b><small><span class="cr-dur">—</span> · ${fmtSize(f.size)}</small></span><button type="button" aria-label="Retirer ${esc(f.name)}" onclick="crRemove(${i})">×</button></div>`).join("")}</div>` : "";
   return `<label class="cr-drop" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="crDrop(event)">
       <input type="file" accept="video/mp4,video/quicktime,video/webm" ${multi ? "" : "multiple"} hidden onchange="crFiles(this.files)">
       <span class="cr-up"><svg viewBox="0 0 24 24"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg></span>
@@ -1159,10 +1180,10 @@ function crMulti2() {
   const n = c.worlds.size + (c.custom.trim() ? 1 : 0);
   return `<section class="cr-multi">${crSteps(2)}
     <div class="cr-row"><div><h2 class="cr-big">Choisis les <em>univers</em></h2><p class="muted cr-lead">Chaque univers choisi donne une nouvelle pub à tester.</p></div>
-    ${f ? `<div class="cr-src"><i></i><span><small>PUB DE DÉPART</small><b>${esc(f.name)}</b></span><button class="btn ghost sm" onclick="crState().step=1;drawCreatives()">Changer</button></div>` : ""}</div>
+    ${f ? `<div class="cr-src" data-dur>${crVid(f, "cr-sv")}<span class="cr-si"><small>Pub de départ</small><b title="${esc(f.name)}">${esc(f.name)}</b><span class="cr-meta"><span class="cr-dur">—</span><i></i>${fmtSize(f.size)}</span></span><button class="btn ghost sm" onclick="crState().step=1;drawCreatives()">Changer</button></div>` : ""}</div>
     <div class="cr-worlds">${[...CR_WORLDS].sort((a, b) => CR_READY.has(b[0]) - CR_READY.has(a[0])).map(([id, name, desc, c1, c2, d], wi) => !CR_READY.has(id) ? `<div class="cr-world off" aria-disabled="true" title="Pas encore disponible">
         <span class="cr-art" style="background:linear-gradient(150deg,${c1},${c2})"><svg viewBox="0 0 56 56"><path d="${d}"/></svg></span><span class="cr-soon">Bientôt</span>
-        <span class="cr-wt"><b>${name}</b><small>${desc}</small></span></div>` : `<button type="button" class="cr-world ${c.worlds.has(id) ? "on" : ""}" style="--g1:${CR_NEON[wi % CR_NEON.length][0]};--g2:${CR_NEON[wi % CR_NEON.length][1]}" aria-pressed="${c.worlds.has(id)}" onclick="crKeep();crWorld('${id}')">
+        <span class="cr-wt"><b>${name}</b><small>${desc}</small></span></div>` : `<button type="button" class="cr-world ${c.worlds.has(id) ? "on" : ""}" style="--g1:${CR_NEON[wi % CR_NEON.length][0]};--g2:${CR_NEON[wi % CR_NEON.length][1]}" data-w="${id}" aria-pressed="${c.worlds.has(id)}" onclick="crKeep();crWorld('${id}')">
         <span class="cr-art" style="background:linear-gradient(150deg,${c1},${c2})"><svg viewBox="0 0 56 56"><path d="${d}"/></svg></span>${c.worlds.has(id) ? `<span class="cr-tick">${ic("check")}</span>` : ""}
         <span class="cr-wt"><b>${name}</b><small>${desc}</small></span></button>`).join("")}
       <div class="cr-world cr-own off" aria-disabled="true"><span class="cr-soon">Bientôt</span><b>Ton univers</b><label class="cr-hint" for="crCustom">En tes mots</label><textarea id="crCustom" class="cr-field" rows="4" disabled placeholder="Une pub en ASMR, un faux JT, un film de casse…"></textarea></div>
@@ -1236,19 +1257,26 @@ function gxEnsure() {
   if (GX.cv) return;
   const cv = document.createElement("canvas"); cv.id = "gxSky"; cv.setAttribute("aria-hidden", "true");
   document.body.prepend(cv); GX.cv = cv; GX.ctx = cv.getContext("2d");
-  const fit = () => { const r = cv.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); cv.width = Math.max(1, r.width * d); cv.height = Math.max(1, r.height * d); GX.ctx.setTransform(d, 0, 0, d, 0, 0); GX.w = r.width; GX.h = r.height; };
+  const fit = () => {
+    const r = cv.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 1.5);
+    if (r.width < 2) return;
+    cv.width = r.width * d; cv.height = r.height * d; GX.ctx.setTransform(d, 0, 0, d, 0, 0); GX.w = r.width; GX.h = r.height;
+    /* nébuleuses dessinées une seule fois (hors écran), puis juste recopiées à chaque image */
+    const n = document.createElement("canvas"), W = Math.ceil(r.width * 1.1), H = Math.ceil(r.height * 1.1); n.width = W / 2; n.height = H / 2;
+    const x = n.getContext("2d"); x.scale(.5, .5); x.fillStyle = "#06050C"; x.fillRect(0, 0, W, H);
+    const neb = (cx, cy, rad, c) => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, rad); g.addColorStop(0, c); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(0, 0, W, H); };
+    neb(W * .22, H * .18, W * .55, "rgba(112,64,255,.16)"); neb(W * .82, H * .32, W * .45, "rgba(224,66,143,.13)"); neb(W * .55, H * .95, W * .6, "rgba(40,120,255,.12)");
+    GX.neb = n; GX.nw = W; GX.nh = H;
+    const want = Math.min(420, Math.round(r.width * r.height / 2600));
+    if (GX.stars.length !== want) GX.stars = Array.from({ length: want }, () => ({ x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, z: Math.random(), s: Math.random() * 1.3 + .2, tw: Math.random() * 6.28, hue: [230, 265, 300, 200][Math.random() * 4 | 0] }));
+  };
   GX.fit = fit; addEventListener("resize", fit);
-  GX.stars = Array.from({ length: 420 }, () => ({ x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, z: Math.random(), s: Math.random() * 1.3 + .2, tw: Math.random() * 6.28, hue: [230, 265, 300, 200][Math.random() * 4 | 0] }));
 }
 function gxFrame(t) {
   const { ctx, w, h } = GX; if (!ctx || !document.body.classList.contains("galaxy")) { GX.raf = 0; return; }
   const cx = w / 2, cy = h * .42, still = gxReduce();
-  ctx.fillStyle = "#06050C"; ctx.fillRect(0, 0, w, h);
-  const neb = (x, y, r, c) => { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, c); g.addColorStop(1, "rgba(0,0,0,0)"); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); };
   const k = still ? 0 : t / 9000;
-  neb(w * (.22 + Math.sin(k) * .03), h * .18, w * .55, "rgba(112,64,255,.16)");
-  neb(w * (.82 + Math.cos(k * .8) * .03), h * .32, w * .45, "rgba(224,66,143,.13)");
-  neb(w * .55, h * (.95 + Math.sin(k * 1.2) * .03), w * .6, "rgba(40,120,255,.12)");
+  if (GX.neb) ctx.drawImage(GX.neb, -w * .05 + Math.sin(k) * w * .02, -h * .05 + Math.cos(k * .8) * h * .02, GX.nw, GX.nh); else { ctx.fillStyle = "#06050C"; ctx.fillRect(0, 0, w, h); }
   GX.warp *= .955; const sp = still ? 0 : .00018 + GX.warp * .02;
   for (const s of GX.stars) {
     s.z -= sp; if (s.z <= .02) { s.z = 1; s.x = Math.random() * 2 - 1; s.y = Math.random() * 2 - 1; }
@@ -1262,12 +1290,12 @@ function gxFrame(t) {
   gxRing(t);
   GX.raf = still ? 0 : requestAnimationFrame(gxFrame);
 }
-function gxStart() { gxEnsure(); document.body.classList.add("galaxy"); if (!GX.w || GX.w < 2) GX.fit(); if (!GX.raf) GX.raf = requestAnimationFrame(gxFrame); }
+function gxStart() { gxEnsure(); document.body.classList.add("galaxy"); if (!GX.neb) GX.fit(); if (!GX.raf) GX.raf = requestAnimationFrame(gxFrame); }
 function gxStop() { document.body.classList.remove("galaxy"); }
 function gxWarp() { GX.warp = 1; }
 /* Anneau de particules qui tourne autour de la zone de dépôt (étape 1) */
 function gxRing(t) {
-  const el = document.querySelector(".cr-multi .cr-drop"); const c = document.getElementById("gxRing");
+  const el = document.querySelector(".cr-multi .cr-drop, .cr-multi .cr-pubcard"); const c = document.getElementById("gxRing");
   if (!el || !c) return;
   const ctx = c.getContext("2d"), r = c.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2);
   if (c.width !== Math.round(r.width * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); }
@@ -1291,11 +1319,11 @@ function gxRing(t) {
     const sec = document.querySelector(".cr-multi");
     if (sec) {
       if (changed) sec.classList.add("enter");
-      const drop = sec.querySelector(".cr-drop");
+      const drop = sec.querySelector(".cr-drop, .cr-pubcard");
       if (drop && !document.getElementById("gxRing")) { const ring = document.createElement("canvas"); ring.id = "gxRing"; ring.setAttribute("aria-hidden", "true"); drop.appendChild(ring); }
     }
     GX.key = key;
   };
   const _route = route;
-  route = function () { if ((location.hash || "").slice(1) !== "creatives") { gxStop(); GX.key = ""; } return _route.apply(this, arguments); };
+  route = function () { if ((location.hash || "").slice(1) !== "multivers") { gxStop(); GX.key = ""; } return _route.apply(this, arguments); };
 }

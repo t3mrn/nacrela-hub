@@ -18,6 +18,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 
 import core
 import shopify
@@ -749,6 +750,44 @@ async def health(req: Request):
     return PlainTextResponse("ok")
 
 
+class CachedStatic(StaticFiles):
+    """Fichiers versionnés (?v=…) gardés un an par le navigateur, les autres 5 minutes."""
+    async def get_response(self, path, scope):
+        r = await super().get_response(path, scope)
+        if r.status_code == 200:
+            r.headers["Cache-Control"] = "public, max-age=31536000, immutable" if b"v=" in scope.get("query_string", b"") else "public, max-age=300"
+        return r
+
+
+_SEC_HEADERS = [
+    (b"x-content-type-options", b"nosniff"),
+    (b"x-frame-options", b"DENY"),
+    (b"referrer-policy", b"same-origin"),
+    (b"permissions-policy", b"camera=(), microphone=(), geolocation=(), payment=()"),
+    (b"strict-transport-security", b"max-age=31536000"),
+    (b"content-security-policy", b"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+     b"font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self'; "
+     b"frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"),
+]
+
+
+class SecurityHeaders:
+    """En-têtes de sécurité sur toutes les réponses (anti-iframe, anti-sniffing, CSP)."""
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        async def send2(msg):
+            if msg["type"] == "http.response.start":
+                have = {k.lower() for k, _ in msg.get("headers", [])}
+                msg["headers"] = list(msg.get("headers", [])) + [(k, v) for k, v in _SEC_HEADERS if k not in have]
+            await send(msg)
+        return await self.app(scope, receive, send2)
+
+
 routes = [
     Route("/", index),
     Route("/health", health),
@@ -787,6 +826,6 @@ routes = [
     Route("/api/my-name", set_my_name, methods=["POST"]),
     Route("/api/google/client", google_client, methods=["POST"]),
     Route("/api/kie", kie, methods=["GET", "POST"]),
-    Mount("/static", StaticFiles(directory=WEB / "static"), name="static"),
+    Mount("/static", GZipMiddleware(CachedStatic(directory=WEB / "static"), minimum_size=800), name="static"),
 ]
-app = Starlette(routes=routes)
+app = SecurityHeaders(Starlette(routes=routes))
