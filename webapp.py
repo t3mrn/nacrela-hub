@@ -777,17 +777,20 @@ async def creas_list(req: Request):
 async def creas_new(req: Request):
     shop = core.shop(_sid(req))
     form = await req.form(max_files=1, max_fields=12, max_part_size=64 * 1024)
+    kind = "multi" if form.get("kind") == "multi" else "idee"
     up = form.get("file")
-    if not up or not getattr(up, "filename", ""):
+    has_file = bool(up is not None and getattr(up, "filename", ""))
+    idea = str(form.get("idea") or "").strip()[:4000]
+    if kind == "multi" and not has_file:
         return JSONResponse({"error": "Ajoute la vidéo de départ"}, status_code=400)
-    if not up.filename.lower().endswith(_VID_EXT):
-        return JSONResponse({"error": "Vidéo MP4, MOV ou WebM seulement"}, status_code=400)
+    if kind == "idee" and len(idea) < 10:
+        return JSONResponse({"error": "Décris ton idée en quelques mots"}, status_code=400)
+    ok_ext = _VID_EXT + ((".jpg", ".jpeg", ".png", ".webp") if kind == "idee" else ())
+    if has_file and not up.filename.lower().endswith(ok_ext):
+        return JSONResponse({"error": "Format de fichier refusé"}, status_code=400)
     worlds = [w for w in json.loads(form.get("worlds") or "[]") if w in crea.WORLDS][:12]
-    kind = "multi" if form.get("kind") == "multi" else "iter"
-    if kind == "iter":
-        worlds = ["iteration"]
     if not worlds:
-        return JSONResponse({"error": "Choisis au moins un univers"}, status_code=400)
+        return JSONResponse({"error": "Choisis au moins un style"}, status_code=400)
     try:
         product = json.loads(form.get("product") or "{}")
     except ValueError:
@@ -795,18 +798,22 @@ async def creas_new(req: Request):
     product = {k: str(product.get(k, ""))[:500] for k in ("id", "title", "image")}
     if product["image"] and not product["image"].startswith("https://"):
         product["image"] = ""
-    dest = crea.DIR / f"src_{pysecrets.token_hex(8)}{Path(up.filename).suffix.lower()}"
-    size = 0
-    with dest.open("wb") as fh:
-        while chunk := await up.read(8 * 1024 * 1024):
-            size += len(chunk)
-            if size > 600 * 1024 * 1024:
-                fh.close(); dest.unlink(missing_ok=True)
-                return JSONResponse({"error": "Vidéo trop lourde (600 Mo max)"}, status_code=400)
-            fh.write(chunk)
-    await run_in_threadpool(crea.make_sheet, dest)
+    dest, name = None, ""
+    if has_file:
+        dest, name = crea.DIR / f"src_{pysecrets.token_hex(8)}{Path(up.filename).suffix.lower()}", up.filename
+        size = 0
+        with dest.open("wb") as fh:
+            while chunk := await up.read(8 * 1024 * 1024):
+                size += len(chunk)
+                if size > 600 * 1024 * 1024:
+                    fh.close(); dest.unlink(missing_ok=True)
+                    return JSONResponse({"error": "Fichier trop lourd (600 Mo max)"}, status_code=400)
+                fh.write(chunk)
+    if dest and dest.suffix in _VID_EXT:
+        await run_in_threadpool(crea.make_sheet, dest)
+    note = idea if kind == "idee" else str(form.get("note") or "")
     ids = crea.create_requests(shop["id"], kind, worlds, product, str(form.get("market") or "")[:40], str(form.get("lang") or "")[:10],
-                               str(form.get("note") or ""), dest, up.filename)
+                               note, dest, name)
     core.log("crea_request", {"ids": ids, "worlds": worlds, "kind": kind})
     return JSONResponse({"ids": ids})
 

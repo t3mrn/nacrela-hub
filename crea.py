@@ -17,7 +17,9 @@ DIR.mkdir(parents=True, exist_ok=True)
 KIE_FILE = core.DATA / "kie_key"
 MODEL = "bytedance/seedance-2-5"
 RATE = {"480p": 28, "720p": 63}  # crédits Kie par seconde (relevé déc. 2026)
-WORLDS = {"cartoon": "Cartoon 3D", "ugc": "UGC", "iteration": "Itération"}
+WORLDS = {"cartoon": "Cartoon 3D", "ugc": "UGC", "iteration": "Itération", "clay": "Clay motion", "briques": "Jouet en briques",
+          "blocs": "Jeu vidéo en blocs", "micro": "Micro-trottoir", "podcast": "Podcast", "scene": "Talk sur scène",
+          "clip": "Clip musical", "squelettes": "Squelettes 3D", "tableau": "Tableau blanc", "grille": "Monde bleu quadrillé"}
 _RUNNING: set[int] = set()
 
 with core.db() as c:
@@ -40,7 +42,7 @@ def cost(res: str, dur: int) -> int:
 def _row(r) -> dict:
     d = dict(r)
     d["product"] = json.loads(d["product"] or "{}")
-    d.pop("src", None)
+    d["has_src"] = bool(d.pop("src", None))
     d["has_video"] = bool(d.pop("video", None))
     d["world_name"] = WORLDS.get(d["world"], d["world"])
     return d
@@ -83,14 +85,14 @@ def make_sheet(src: Path) -> None:
 
 
 def create_requests(shop_id: int, kind: str, worlds: list[str], product: dict, market: str, lang: str, note: str,
-                    src: Path, src_name: str) -> list[int]:
+                    src: Path | None, src_name: str) -> list[int]:
     ids = []
     with core.db() as c:
         for w in worlds:
             cur = c.execute("insert into creas(ts, who, shop_id, kind, world, product, market, lang, note, src, src_name, status, res, dur, cost, updated) "
                             "values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                             (core.now(), core.WHO.get(), shop_id, kind, w, json.dumps(product, ensure_ascii=False), market, lang,
-                             note[:2000], str(src), src_name[:200], "attente_script", "480p", 30, cost("480p", 30), core.now()))
+                             note[:4000], str(src) if src else "", (src_name or "")[:200], "attente_script", "480p", 30, cost("480p", 30), core.now()))
             ids.append(cur.lastrowid)
     return ids
 

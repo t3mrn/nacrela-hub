@@ -173,9 +173,10 @@ CREA_METHODE = (
 
 @mcp.tool()
 def creas_a_scripter(shop_id: int = 0, limit: int = 3) -> list:
-    """Demandes de créatives faites dans le Studio qui attendent leur script (Itérer une pub / Multivers).
-    Renvoie pour chacune : id, univers, produit, marché, langue, consignes de l'utilisateur, et la planche
-    (1 image par seconde) de la pub de départ du concurrent. Écris ensuite UN script par demande avec
+    """Demandes de créatives faites dans le Studio qui attendent leur script.
+    kind=multi : refaire la pub d'un concurrent (planche 1 image/s fournie) dans l'univers demandé (world).
+    kind=idee : l'utilisateur a écrit son idée en vrac dans note, dans le style demandé (world) ; une photo ou
+    vidéo d'inspiration peut être jointe. Renvoie pour chacune : id, kind, style, produit, marché, langue, note. Écris ensuite UN script par demande avec
     crea_ecrire_script, en suivant la méthode donnée ici. Ne lance aucune génération."""
     rows = crea.listing(_shop(shop_id)["id"], status="attente_script", limit=max(1, min(limit, 5)))
     out: list = [{"methode": CREA_METHODE, "demandes": rows}]

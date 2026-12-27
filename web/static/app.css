@@ -1147,3 +1147,12 @@ body.galaxy .cr-pi .row button.btn:hover{color:#fff;background:rgba(255,255,255,
 @keyframes crlSpin{to{transform:rotate(360deg)}}
 .crl-acts{margin-top:auto;gap:8px}
 @media (max-width:520px){.crl-card{flex-direction:column}.crl-v{width:100%;max-width:240px;align-self:center}}
+/* Créer une créa (idée en vrac) */
+.cr-idea{border-radius:var(--r);padding:28px clamp(16px,3vw,36px) 32px;background:radial-gradient(900px 380px at 50% -10%,#F8D9E3 0%,rgba(248,217,227,0) 70%),#FBF4F2}
+.cr-idea .cr-lead{margin-bottom:22px}
+.cr-ideabox{min-height:150px;font-size:16px;line-height:1.5}
+.cr-idea .cr-worlds{margin-top:10px}
+.cr-ideaset{margin-top:24px}
+.crl-idea{display:grid;place-items:center;background:linear-gradient(160deg,#F3E8FF,#FCE4EC);color:#B42A5C}.crl-idea .ic{width:34px;height:34px}
+img.cr-tv,img.cr-pv,img.cr-sv{object-fit:cover}
+.cr-idea{margin-top:-6px}
