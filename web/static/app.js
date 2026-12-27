@@ -139,6 +139,7 @@ async function boot() {
   S.shop = S.me.shops.find(s => s.id === saved) || S.me.shops[0];
   fillShops();
   document.addEventListener("click", e => { if (!e.target.closest("#acctMenu,.acct-btn,.acct-mini,.cr-pick")) $("#acctMenu").hidden = true; });
+  new MutationObserver(() => { if ($("#acctMenu").hidden) document.querySelectorAll("[aria-expanded=true]").forEach(b => b.setAttribute("aria-expanded", "false")); }).observe($("#acctMenu"), { attributes: true, attributeFilter: ["hidden"] });
   window.addEventListener("hashchange", route);
   document.addEventListener("click", e => { if (e.target.closest("[data-close]")) closeSheet(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#sheet").hidden) closeSheet(); });
@@ -176,6 +177,7 @@ function toggleMenu(e, btn) {
   const me = `<div class="mi user"><span class="avatar">${esc(initials(S.whoName))}</span><span><b>${esc(S.whoName)}</b><small>Accès privé</small></span></div>
      <a role="menuitem" class="mi" href="#reglages" onclick="$('#acctMenu').hidden=true"><span class="mi-ic">${ic("edit")}</span><span>Mon code d'accès</span></a>
      <a role="menuitem" class="mi" href="/logout"><span class="mi-ic">${ic("ext")}</span><span>Se déconnecter</span></a>`;
+  document.querySelectorAll(".logo-btn,.acct-btn").forEach(b => b.setAttribute("aria-expanded", b === btn));
   m.innerHTML = mode === "shop" ? shops : mode === "me" ? me : shops + "<hr>" + me;
   m.hidden = false;
   const r = btn.getBoundingClientRect(), mob = innerWidth < 760;

@@ -953,3 +953,16 @@ textarea.cr-field{resize:vertical}.cr-load{display:flex;align-items:center;color
 .cr-opt{min-height:44px}
 .cr-opt .cr-pimg,.cr-opt .cr-ph{width:28px;height:28px;border-radius:7px;object-fit:cover;flex:none}
 .cr-opt .cr-ph,.cr-opt .cr-pimg{flex:0 0 28px!important}
+
+/* Barre latérale façon Shopify : icônes fines, Réglages en bas, sélecteur de boutique propre (ordinateur) */
+@media (min-width:760px){
+  .side{gap:6px}
+  .logo-btn{border:0;border-radius:10px;padding:7px 8px;margin:0 0 10px;font-size:16.5px;gap:10px;transition:background .15s}
+  .logo-btn[aria-expanded="true"],.logo-btn:hover{background:rgba(255,255,255,.07)}
+  .logo-btn .logo-sb,.logo-btn #logoSb>*{flex:none}
+  #nav{flex:1 1 auto;min-height:0;margin-top:0;gap:1px}
+  #nav a{height:34px;padding:0 10px;gap:10px;border-radius:8px;font-size:14px;font-weight:500}
+  #nav a .ic{width:20px;height:20px;stroke-width:1.5}
+  #nav a.nav-set{margin-top:auto}
+  .acct-btn{margin-top:4px;height:48px}
+}
