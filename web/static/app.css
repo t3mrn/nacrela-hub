@@ -971,3 +971,5 @@ textarea.cr-field{resize:vertical}.cr-load{display:flex;align-items:center;color
   .side{position:fixed;left:0;top:8px;bottom:8px;height:auto}
   .app{padding-left:236px}
 }
+@media (min-width:760px){#nav a .ic{width:18px;height:18px;stroke-width:1.5}}
+@media (max-width:759px){#nav a .ic{stroke-width:1.4}}
