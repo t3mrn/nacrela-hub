@@ -768,7 +768,7 @@ function statsGrid(d) {
 
 /* ---------- Comptes ---------- */
 async function viewAccounts() {
-  render(head("Comptes", "",
+  render(head("Réseaux sociaux", "",
     `<button class="btn" onclick="newShop()">${ic("plus")} Ajouter une boutique</button>`) + `<div id="ac"><div class="skel" style="height:300px"></div></div><div id="ns"></div>`);
   try {
     const d = await api(`/api/shops/${S.shop.id}/accounts`);
