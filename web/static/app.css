@@ -1041,3 +1041,27 @@ body.galaxy .cr-final .cr-hint b{color:#fff}
 @keyframes gxCard{from{opacity:0;transform:translateY(40px) scale(.86) rotateX(18deg);filter:blur(10px)}to{opacity:1;transform:none;filter:none}}
 @keyframes gxFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
 @media (prefers-reduced-motion:reduce){.cr-multi.enter *{animation:none!important}body.galaxy .cr-art svg{animation:none}}
+/* univers pas encore disponibles */
+.cr-world.off{cursor:not-allowed;filter:grayscale(1);opacity:.45;box-shadow:none}
+.cr-world.off:hover{transform:none!important;box-shadow:none!important}
+.cr-world.off::before{opacity:.15!important}
+.cr-soon{position:absolute;top:10px;left:10px;z-index:4;padding:3px 9px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font:700 10.5px var(--sans);letter-spacing:.06em;text-transform:uppercase}
+.cr-own.off .cr-soon{position:static;align-self:flex-start;margin-bottom:6px;background:rgba(127,127,127,.35)}
+/* progression du multivers */
+.cr-prog{display:flex;flex-direction:column;gap:10px;margin:0 0 22px}
+.cr-prog-t{font:700 12px var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.cr-prog-t i{font-style:normal;opacity:.5;margin:0 4px}
+.cr-prog-bars{display:flex;gap:6px;width:min(240px,60%)}
+.cr-prog-bars button{flex:1;height:4px;padding:0;border:0;border-radius:99px;background:rgba(127,127,127,.25)}
+.cr-prog-bars button.done{background:#E0428F;cursor:pointer}
+.cr-prog-bars button.cur{background:linear-gradient(90deg,#E0428F,#B42A5C)}
+body.galaxy .cr-prog-t{color:rgba(236,232,246,.6)}
+body.galaxy .cr-prog-bars button{background:rgba(255,255,255,.12)}
+body.galaxy .cr-prog-bars button.done{background:#B9A2FF;box-shadow:0 0 8px rgba(185,162,255,.6)}
+body.galaxy .cr-prog-bars button.cur{background:linear-gradient(90deg,#9F7BFF,#FF6FB1);box-shadow:0 0 12px rgba(255,111,177,.6)}
+.cr-center .cr-prog,.cr-multi .cr-prog:has(+ .cr-center){align-items:center}
+body.galaxy .view .head .muted{display:none}
+.cr-world.off{filter:none;opacity:.42}
+.cr-world.off .cr-art{filter:grayscale(1)}
+.cr-multi.enter .cr-prog{animation:gxIn .7s cubic-bezier(.2,.8,.2,1) both}
+.cr-world.off>*{opacity:.45}.cr-world.off>.cr-soon{opacity:.9}

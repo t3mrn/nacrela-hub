@@ -643,6 +643,49 @@ async def google_client(req: Request):
     return JSONResponse({"ok": True})
 
 
+KIE_FILE = core.DATA / "kie_key"
+
+
+def kie_key() -> str:
+    try:
+        return KIE_FILE.read_text().strip()
+    except OSError:
+        return ""
+
+
+async def _kie_credits(key: str):
+    async with httpx.AsyncClient(timeout=15) as h:
+        r = await h.get("https://api.kie.ai/api/v1/chat/credit", headers={"Authorization": "Bearer " + key})
+    try:
+        j = r.json()
+    except ValueError:
+        return None
+    return j.get("data") if r.status_code == 200 and j.get("code") == 200 else None
+
+
+@guard
+async def kie(req: Request):
+    """Clé API Kie du studio : jamais renvoyée au navigateur, seulement « configurée » et le solde."""
+    if req.method == "GET":
+        k = kie_key()
+        return JSONResponse({"configured": bool(k), "credits": await _kie_credits(k) if k else None})
+    b = await req.json()
+    if b.get("disconnect"):
+        KIE_FILE.unlink(missing_ok=True)
+        core.log("kie_removed", {})
+        return JSONResponse({"ok": True})
+    key = str(b.get("key", "")).strip()
+    if len(key) < 16 or any(c.isspace() for c in key):
+        return JSONResponse({"error": "Clé invalide"}, status_code=400)
+    cr = await _kie_credits(key)
+    if cr is None:
+        return JSONResponse({"error": "Kie refuse cette clé"}, status_code=400)
+    KIE_FILE.write_text(key)
+    KIE_FILE.chmod(0o600)
+    core.log("kie_set", {})
+    return JSONResponse({"ok": True, "credits": cr})
+
+
 async def google_connect(req: Request):
     if not _session_who(req):
         return RedirectResponse("/")
@@ -743,6 +786,7 @@ routes = [
     Route("/api/my-code", set_my_code, methods=["POST"]),
     Route("/api/my-name", set_my_name, methods=["POST"]),
     Route("/api/google/client", google_client, methods=["POST"]),
+    Route("/api/kie", kie, methods=["GET", "POST"]),
     Mount("/static", StaticFiles(directory=WEB / "static"), name="static"),
 ]
 app = Starlette(routes=routes)

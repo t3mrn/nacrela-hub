@@ -828,6 +828,7 @@ async function viewSettings() {
         <label for="shSec">Secret</label><input id="shSec" type="password" autocomplete="off">
         <button class="btn primary" id="shGo" style="margin-top:10px">Connecter</button>`}
     </div>
+    <div class="card" id="kieCard"><div class="card-h"><span class="circle">${ic("sparkle")}</span><h2>Kie AI · génération des créas</h2></div><p class="muted">Chargement…</p></div>
     <div class="card"><div class="card-h"><span class="circle">${ic("edit")}</span><h2>Mon prénom</h2></div><p class="muted">Affiché dans les notifications, le journal et sous les créas que tu ajoutes.</p>
       <div class="row"><input id="mn" value="${esc(WHO_NAME(m.who))}" maxlength="30" style="flex:1;min-width:0"><button class="btn primary" id="mnGo">Enregistrer</button></div></div>
     <div class="card"><div class="card-h"><span class="circle">${ic("clock")}</span><h2>Mon code d'accès</h2></div><p class="muted">${m.has_code ? "Ton code perso est actif." : "Choisis un code facile à retenir pour te connecter (au lieu du long jeton)."} Chacun choisit le sien, il est enregistré chiffré.</p>
@@ -837,6 +838,7 @@ async function viewSettings() {
       <label>Ton lien perso (secret, ne le partage pas)</label>
       <div class="row"><input id="mcpU" type="password" readonly value="${esc(m.mcp_personal || "")}" style="flex:1;min-width:0"><button class="btn" id="mcpShow">Voir</button><button class="btn primary" id="mcpCp">Copier</button></div></div>
     <div class="card"><div class="card-h"><span class="circle">${ic("chart")}</span><h2>Journal</h2></div><div id="jr" class="tiny muted">Chargement…</div></div></div></div>`);
+  kieCard();
   $("#mcpShow").onclick = () => { const i = $("#mcpU"); i.type = i.type === "password" ? "text" : "password"; };
   $("#mcpCp").onclick = async () => { const i = $("#mcpU"); try { await navigator.clipboard.writeText(i.value); toast("Lien copié ✓"); } catch (e) { i.type = "text"; i.select(); toast("Sélectionné : fais Ctrl+C"); } };
   if ($("#shGo")) $("#shGo").onclick = async () => { const b = $("#shGo"); b.disabled = true; try { const r = await api(`/api/shops/${S.shop.id}/shopify`, { method: "POST", json: { domain: $("#shDom").value, client_id: $("#shId").value, client_secret: $("#shSec").value } }); toast(`${r.name} connectée ✓`); viewSettings(); } catch (e) { toast(e.message, true); b.disabled = false; } };
@@ -844,8 +846,23 @@ async function viewSettings() {
   $("#mnGo").onclick = async () => { try { const r = await api("/api/my-name", { method: "POST", json: { name: $("#mn").value } }); S.me.names = r.names; S.whoName = WHO_NAME(S.me.who); toast("Prénom enregistré ✓"); } catch (e) { toast(e.message, true); } };
   $("#mcGo").onclick = async () => { try { await api("/api/my-code", { method: "POST", json: { code: $("#mc").value } }); toast("Code enregistré ✓"); $("#mc").value = ""; } catch (e) { toast(e.message, true); } };
   $("#gSave").onclick = async () => { try { await api("/api/google/client", { method: "POST", json: { client_id: $("#gid").value, client_secret: $("#gsec").value } }); toast("Enregistré"); viewSettings(); } catch (e) { toast(e.message, true); } };
-  try { const j = await api("/api/journal"); const AF = { login: "connexion", login_fail: "connexion refusée", upload: "import de créa", publish: "publication", scheduled_cancel: "publication annulée", google_connected: "Google connecté", google_client_set: "accès Google configuré", shopify_connected: "Shopify connecté", invoice_paid: "facture réglée", invoice_unpaid: "facture remise à régler", invoice_added: "facture ajoutée", shopify_disconnected: "Shopify déconnecté", code_changed: "code d'accès changé", create_shop: "boutique ajoutée", drive_rename: "créa renommée", drive_delete: "créa supprimée", drive_move: "créa déplacée", drive_create_folder: "dossier créé", shop_folder: "dossier de boutique créé", web_error: "erreur" };
+  try { const j = await api("/api/journal"); const AF = { login: "connexion", login_fail: "connexion refusée", upload: "import de créa", publish: "publication", scheduled_cancel: "publication annulée", google_connected: "Google connecté", google_client_set: "accès Google configuré", shopify_connected: "Shopify connecté", invoice_paid: "facture réglée", invoice_unpaid: "facture remise à régler", invoice_added: "facture ajoutée", shopify_disconnected: "Shopify déconnecté", code_changed: "code d'accès changé", create_shop: "boutique ajoutée", drive_rename: "créa renommée", drive_delete: "créa supprimée", drive_move: "créa déplacée", drive_create_folder: "dossier créé", kie_set: "clé Kie enregistrée", kie_removed: "clé Kie retirée", shop_folder: "dossier de boutique créé", web_error: "erreur" };
     $("#jr").innerHTML = j.slice(0, 40).map(r => `<div>${fmtDate(r.ts)} · <b>${esc(WHO_NAME(r.who))}</b> · ${esc(AF[r.action] || r.action)}</div>`).join("") || "Vide."; } catch (e) { $("#jr").textContent = e.message; }
+}
+async function kieCard() {
+  const el = $("#kieCard"); if (!el) return;
+  const h = el.querySelector(".card-h").outerHTML;
+  let st; try { st = await api("/api/kie"); } catch (e) { el.innerHTML = h + `<p class="muted">${esc(e.message)}</p>`; return; }
+  if (!$("#kieCard")) return;
+  el.innerHTML = h + (st.configured
+    ? `<p><span class="chip ok">Clé enregistrée</span> ${st.credits != null ? `Solde : <b>${Math.round(st.credits * 10) / 10} crédits</b>` : `<span class="muted">solde indisponible</span>`}</p>
+       <p class="tiny muted">La clé reste sur le serveur du studio, elle ne s'affiche jamais ici. Recharger : <a href="https://kie.ai/billing" target="_blank" rel="noopener">kie.ai/billing</a></p>
+       <div class="row"><button class="btn" id="kieChg">Changer de clé</button><button class="btn ghost" id="kieDel">Retirer</button></div>`
+    : `<p class="muted">Pour que le studio génère les vidéos et les images, colle ta clé API Kie (kie.ai → Clés API). Elle est vérifiée puis gardée sur le serveur, jamais réaffichée.</p>`) +
+    `<div id="kieForm" ${st.configured ? "hidden" : ""}><label for="kieK">Clé API Kie</label><div class="row"><input id="kieK" type="password" autocomplete="off" spellcheck="false" style="flex:1;min-width:0"><button class="btn primary" id="kieGo">Enregistrer</button></div></div>`;
+  if ($("#kieChg")) $("#kieChg").onclick = () => { $("#kieForm").hidden = false; $("#kieK").focus(); };
+  if ($("#kieDel")) $("#kieDel").onclick = async () => { try { await api("/api/kie", { method: "POST", json: { disconnect: true } }); toast("Clé retirée"); kieCard(); } catch (e) { toast(e.message, true); } };
+  $("#kieGo").onclick = async () => { const b = $("#kieGo"); b.disabled = true; try { const r = await api("/api/kie", { method: "POST", json: { key: $("#kieK").value } }); $("#kieK").value = ""; toast(`Clé Kie enregistrée ✓ (${Math.round(r.credits * 10) / 10} crédits)`); kieCard(); } catch (e) { toast(e.message, true); b.disabled = false; } };
 }
 /* ---------- Commandes & Factures (DA Shopify) ---------- */
 const eur = (v, c = "EUR") => Number(v || 0).toLocaleString("fr-FR", { style: "currency", currency: c });
@@ -1031,9 +1048,10 @@ const CR_WORLDS = [
   ["grille", "Monde bleu quadrillé", "3D dans un monde bleu quadrillé", "#6FB6E8", "#2C64B5", "M12 20h32M12 28h32M12 36h32M20 12v32M28 12v32M36 12v32"]
 ];
 const CR_NEON = [["#FF9A5C", "#FF4FA0"], ["#FFB86B", "#FF7A45"], ["#FFD54A", "#FF8A3D"], ["#5CFF9A", "#22C1C3"], ["#7AA8FF", "#B06BFF"], ["#4FE3FF", "#3D7BFF"], ["#C77DFF", "#FF5FD2"], ["#5C8DFF", "#A64DFF"], ["#FF5FA8", "#FF9CDA"], ["#E9E2D0", "#9F8BFF"], ["#7CFFB2", "#4FD1FF"], ["#4FB8FF", "#2F6BFF"]];
+const CR_READY = new Set(["ugc", "cartoon"]); /* univers dont on a déjà le skill de génération */
 const CR_SEC = 13, CR_PER_S = 6; /* Muse 2 : 6 crédits/s, 13 s max par génération */
 function crState() {
-  if (!S.cr || S.cr.shop !== S.shop.id) S.cr = { shop: S.shop.id, tab: S.cr?.tab || "iter", step: 1, lang: "de", fmt: "9:16", market: "Allemagne", product: "", files: [], worlds: new Set(["ugc", "micro", "clay"]), custom: "", note: "", products: null, perr: "" };
+  if (!S.cr || S.cr.shop !== S.shop.id) S.cr = { shop: S.shop.id, tab: S.cr?.tab || "iter", step: 1, lang: "de", fmt: "9:16", market: "Allemagne", product: "", files: [], worlds: new Set(["cartoon"]), custom: "", note: "", products: null, perr: "" };
   return S.cr;
 }
 async function crProducts() {
@@ -1123,27 +1141,34 @@ function crIter() {
     </aside></div>
     <div class="cr-sec"><h2>Tes pubs</h2><button class="btn ghost sm" onclick="crTab('mine')">Tout voir</button></div>${crEmpty()}`;
 }
-function crSteps(n) { return `<ol class="cr-stepper">${["La pub", "Les univers", "Réglages"].map((l, i) => `<li class="${i + 1 < n ? "done" : i + 1 === n ? "cur" : ""}">${i + 1 < n ? ic("check") : ""}${i + 1}. ${l}</li>`).join("")}</ol>`; }
+function crSteps(n) {
+  const L = ["La pub", "Les univers", "Les réglages"];
+  return `<div class="cr-prog" role="group" aria-label="Étape ${n} sur 3 : ${L[n - 1]}"><span class="cr-prog-t">Étape ${n} sur 3 <i>·</i> ${L[n - 1]}</span>
+    <span class="cr-prog-bars">${L.map((l, i) => `<button type="button" class="${i + 1 < n ? "done" : i + 1 === n ? "cur" : ""}" ${i + 1 < n ? `onclick="crKeep();crState().step=${i + 1};drawCreatives()" aria-label="Revenir à : ${l}"` : `tabindex="-1" aria-hidden="true"`}></button>`).join("")}</span></div>`;
+}
 function crMulti1() {
   const c = crState();
   return `<section class="cr-multi">${crSteps(1)}
     <h2 class="cr-big">Une pub qui a marché.<br><em>On en fait un multivers.</em></h2>
-    <p class="muted cr-lead">Même idée, même argumentaire, dans d’autres univers : clay motion, UGC, micro-trottoir… De nouvelles pubs à tester, à partir de ce qui marche déjà.</p>
+    <p class="muted cr-lead">Même idée, même argumentaire, dans d’autres univers : cartoon 3D, UGC… De nouvelles pubs à tester, à partir de ce qui marche déjà.</p>
     <div class="cr-narrow">${crDropzone(true)}
     <div class="cr-foot"><span></span><button class="btn primary cr-go" ${c.files.length ? "" : "disabled"} onclick="crState().step=2;drawCreatives();scrollTo(0,0)">Choisir les univers →</button></div></div></section>`;
 }
 function crMulti2() {
   const c = crState(), f = c.files[0];
+  [...c.worlds].forEach(w => { if (!CR_READY.has(w)) c.worlds.delete(w); }); c.custom = "";
   const n = c.worlds.size + (c.custom.trim() ? 1 : 0);
   return `<section class="cr-multi">${crSteps(2)}
     <div class="cr-row"><div><h2 class="cr-big">Choisis les <em>univers</em></h2><p class="muted cr-lead">Chaque univers choisi donne une nouvelle pub à tester.</p></div>
     ${f ? `<div class="cr-src"><i></i><span><small>PUB DE DÉPART</small><b>${esc(f.name)}</b></span><button class="btn ghost sm" onclick="crState().step=1;drawCreatives()">Changer</button></div>` : ""}</div>
-    <div class="cr-worlds">${CR_WORLDS.map(([id, name, desc, c1, c2, d], wi) => `<button type="button" class="cr-world ${c.worlds.has(id) ? "on" : ""}" style="--g1:${CR_NEON[wi % CR_NEON.length][0]};--g2:${CR_NEON[wi % CR_NEON.length][1]}" aria-pressed="${c.worlds.has(id)}" onclick="crKeep();crWorld('${id}')">
+    <div class="cr-worlds">${[...CR_WORLDS].sort((a, b) => CR_READY.has(b[0]) - CR_READY.has(a[0])).map(([id, name, desc, c1, c2, d], wi) => !CR_READY.has(id) ? `<div class="cr-world off" aria-disabled="true" title="Pas encore disponible">
+        <span class="cr-art" style="background:linear-gradient(150deg,${c1},${c2})"><svg viewBox="0 0 56 56"><path d="${d}"/></svg></span><span class="cr-soon">Bientôt</span>
+        <span class="cr-wt"><b>${name}</b><small>${desc}</small></span></div>` : `<button type="button" class="cr-world ${c.worlds.has(id) ? "on" : ""}" style="--g1:${CR_NEON[wi % CR_NEON.length][0]};--g2:${CR_NEON[wi % CR_NEON.length][1]}" aria-pressed="${c.worlds.has(id)}" onclick="crKeep();crWorld('${id}')">
         <span class="cr-art" style="background:linear-gradient(150deg,${c1},${c2})"><svg viewBox="0 0 56 56"><path d="${d}"/></svg></span>${c.worlds.has(id) ? `<span class="cr-tick">${ic("check")}</span>` : ""}
         <span class="cr-wt"><b>${name}</b><small>${desc}</small></span></button>`).join("")}
-      <div class="cr-world cr-own"><b>Ton univers</b><label class="cr-hint" for="crCustom">En tes mots</label><textarea id="crCustom" class="cr-field" rows="4" placeholder="Une pub en ASMR, un faux JT, un film de casse…" oninput="crState().custom=this.value">${esc(c.custom)}</textarea></div>
+      <div class="cr-world cr-own off" aria-disabled="true"><span class="cr-soon">Bientôt</span><b>Ton univers</b><label class="cr-hint" for="crCustom">En tes mots</label><textarea id="crCustom" class="cr-field" rows="4" disabled placeholder="Une pub en ASMR, un faux JT, un film de casse…"></textarea></div>
     </div>
-    <div class="cr-bar"><button class="btn ghost" onclick="crKeep();crState().step=1;drawCreatives()">Retour</button><span class="muted"><b>${n}</b> univers · <b>${n}</b> pubs à tester</span>
+    <div class="cr-bar"><button class="btn ghost" onclick="crKeep();crState().step=1;drawCreatives()">Retour</button><span class="muted"><b>${n}</b> univers · <b>${n}</b> pub${n > 1 ? "s" : ""} à tester</span>
       <button class="btn primary cr-go" ${n ? "" : "disabled"} onclick="crKeep();crState().step=3;drawCreatives();scrollTo(0,0)">Derniers réglages →</button></div></section>`;
 }
 function crMulti3() {
