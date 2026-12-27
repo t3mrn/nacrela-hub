@@ -1095,10 +1095,11 @@ function crSet(k, v) { const c = crState(); c[k] = v; if (k === "market") c.lang
 function crWorld(id) {
   const c = crState(), on = !c.worlds.has(id); on ? c.worlds.add(id) : c.worlds.delete(id);
   if (id === "ugc" && c.tab !== "multi") return drawCreatives();
-  const b = document.querySelector(`.cr-world[data-w="${id}"]`), bar = document.querySelector(".cr-bar");
+  const b = document.querySelector(`.cr-world[data-w="${id}"]`), bar = document.querySelector(".cr-bar") || document.querySelector("#crDock");
   if (!b || !bar) return drawCreatives();
   b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
   const t = b.querySelector(".cr-tick"); if (on && !t) b.querySelector(".cr-art").insertAdjacentHTML("afterend", `<span class="cr-tick">${ic("check")}</span>`); else if (!on && t) t.remove();
+  if (bar.id === "crDock") { bar.innerHTML = crDock(); return; }
   const n = c.worlds.size; bar.querySelector(".muted").innerHTML = c.tab === "multi" ? `<b>${n}</b> univers · <b>${n}</b> pub${n > 1 ? "s" : ""} à tester` : `<b>${n}</b> style${n > 1 ? "s" : ""} · ${crCostW([...c.worlds])}`; bar.querySelector(".cr-go").disabled = !n;
 }
 function crFiles(list) {
@@ -1123,7 +1124,7 @@ async function crLaunch() {
   if (worlds.includes("ugc") && !(c.files[0] && /^video\//.test(c.files[0].type || "video/"))) return toast("UGC : ajoute la vidéo de référence à copier", true);
   if (!worlds.length) return toast("Choisis au moins un univers", true);
   const p = (c.products || []).find(x => x.id === c.product) || (c.products || [])[0] || { title: c.product };
-  const btn = document.querySelector(".cr-launch, .cr-main .cr-go"); if (btn) btn.disabled = true;
+  const btn = document.querySelector(".cr-launch, .cr-dock-go"); if (btn) btn.disabled = true;
   try {
     let n = 0;
     for (const f of (c.files.length ? c.files : [null])) {
@@ -1167,11 +1168,19 @@ function crDropzone(multi) {
       <span class="row"><label class="btn ghost sm">Changer<input type="file" accept="video/mp4,video/quicktime,video/webm" hidden onchange="crState().files=[];crFiles(this.files)"></label><button type="button" class="btn ghost sm" onclick="crRemove(0)">Retirer</button></span></div></div>`; }
   const list = c.files.length ? `<div class="cr-thumbs">${c.files.map((f, i) => `<div class="cr-thumb" data-dur>${crVid(f, "cr-tv")}<span class="cr-tn"><b title="${esc(f.name)}">${esc(f.name)}</b><small><span class="cr-dur">—</span> · ${fmtSize(f.size)}</small></span><button type="button" aria-label="Retirer ${esc(f.name)}" onclick="crRemove(${i})">×</button></div>`).join("")}</div>` : "";
   return `<label class="cr-drop" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="crDrop(event)">
-      <input type="file" accept="video/mp4,video/quicktime,video/webm" ${multi ? "" : "multiple"} hidden onchange="crFiles(this.files)">
+      <input type="file" accept="video/mp4,video/quicktime,video/webm${multi ? "" : ",image/jpeg,image/png,image/webp"}" hidden onchange="crFiles(this.files)">
       <span class="cr-up"><svg viewBox="0 0 24 24"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg></span>
-      <b>${multi ? "Dépose la pub qui a marché" : "Dépose les pubs d’inspiration"}</b>
-      <span class="muted">${multi ? "Une vidéo · MP4, MOV ou WebM" : "Des pubs d’autres marques qui marchent · 10 max · MP4, MOV ou WebM"}</span>
+      <b>${multi ? "Dépose la pub qui a marché" : crState().worlds.has("ugc") ? "Dépose ta vidéo de référence" : "Dépose une inspiration"}</b>
+      <span class="muted">${multi ? "Une vidéo · MP4, MOV ou WebM" : crState().worlds.has("ugc") ? "La vidéo à copier (gestes, timing, son) · MP4, MOV ou WebM" : "Une vidéo ou une photo · MP4, MOV, WebM, JPG ou PNG"}</span>
     </label>${list}`;
+}
+function crDock() {
+  const c = crState(), ws = [...c.worlds].filter(w => crReady(w)), names = Object.fromEntries(CR_WORLDS.map(w => [w[0], w[1]]));
+  const tot = ws.reduce((a, w) => a + (w === "ugc" ? 6 * 13 : CR_SEC * CR_PER_S), 0);
+  return `<div class="cr-dock-l">${ws.length ? ws.map((w, i) => `<span class="cr-dock-tag" style="--d:${CR_NEON[CR_WORLDS.findIndex(x => x[0] === w) % CR_NEON.length][0]}">${esc(names[w] || w)}</span>`).join("") : `<span class="cr-dock-none">Choisis un style</span>`}
+      <small>${ws.length} vidéo${ws.length > 1 ? "s" : ""}${ws.includes("ugc") ? " · UGC calé sur ta référence (13 s max)" : ""}</small></div>
+    <div class="cr-dock-c"><b>${tot}</b><small>crédits Kie</small></div>
+    <button class="cr-dock-go" ${ws.length ? "" : "disabled"} onclick="crLaunch()">${ic("sparkle")}<span>Créer ma créa</span></button>`;
 }
 function crCostW(worlds) { const n = worlds.length; let tot = 0; worlds.forEach(w => tot += w === "ugc" ? 6 * 13 : CR_SEC * CR_PER_S); return `${n} vidéo${n > 1 ? "s" : ""} · environ <b>${tot} crédits Kie</b>${worlds.includes("ugc") ? " (UGC : 13 s max, calé sur la référence)" : ""}`; }
 function crCost(n) { return `${n} vidéo${n > 1 ? "s" : ""} écrite${n > 1 ? "s" : ""} puis tournée${n > 1 ? "s" : ""} · environ <b>${n * CR_SEC * CR_PER_S} crédits Kie</b> (${CR_SEC} s chacune)`; }
@@ -1220,8 +1229,7 @@ function crIter() {
     ${c.worlds.has("ugc") ? `<div class="cr-ugc"><span class="cr-lbl">Ton perso <span class="muted">(UGC : 1 à 3 photos de ton avatar)</span></span><div id="crPersos" class="cr-persos">Chargement…</div></div>` : ""}
     <div class="cr-ideaset">${crSettings(false, true)}
       <span class="cr-lbl">${c.worlds.has("ugc") ? `Vidéo de référence <span class="muted">(UGC : gestes, timing et son à copier · 13 s max)</span>` : `Une inspiration ? <span class="muted">(facultatif : photo ou vidéo)</span>`}</span>${crDropzone(false)}</div>
-    <div class="cr-bar"><span class="muted"><b>${n}</b> style${n > 1 ? "s" : ""} · ${crCostW([...c.worlds].filter(w => CR_READY.has(w)))}</span>
-      <button class="btn primary cr-go" ${n ? "" : "disabled"} onclick="crLaunch()">${ic("sparkle")} Créer ma créa</button></div>
+    <div class="cr-dock" id="crDock">${crDock()}</div>
   </section>
   <div class="cr-sec"><h2>Tes créas</h2><button class="btn ghost sm" onclick="crTab('mine')">Tout voir</button></div><div id="crList" data-limit="3">${crEmpty()}</div>`;
 }
