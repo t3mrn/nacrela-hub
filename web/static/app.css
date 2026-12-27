@@ -973,3 +973,4 @@ textarea.cr-field{resize:vertical}.cr-load{display:flex;align-items:center;color
 }
 @media (min-width:760px){#nav a .ic{width:18px;height:18px;stroke-width:1.5}}
 @media (max-width:759px){#nav a .ic{stroke-width:1.4}}
+.cr-lang{color:var(--muted);font-weight:400;font-size:13.5px}

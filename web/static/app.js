@@ -1013,6 +1013,7 @@ function fitLogos(root = document) {
 }
 new MutationObserver(() => requestAnimationFrame(() => fitLogos())).observe(document.body, { childList: true, subtree: true });
 /* ===== Créatives : itérer une pub concurrente / multivers ===== */
+const CR_MARKET_LANG = { "France": "Français", "Allemagne": "Allemand", "Autriche": "Allemand", "Suisse": "Allemand", "Belgique": "Français", "Pays-Bas": "Néerlandais", "Italie": "Italien", "Espagne": "Espagnol", "Royaume-Uni": "Anglais", "États-Unis": "Anglais" };
 const CR_LANGS = [["fr", "Français"], ["de", "Allemand"], ["en", "Anglais"], ["it", "Italien"], ["es", "Espagnol"], ["nl", "Néerlandais"]];
 const CR_MARKETS = ["France", "Allemagne", "Autriche", "Suisse", "Belgique", "Pays-Bas", "Italie", "Espagne", "Royaume-Uni", "États-Unis"];
 const CR_WORLDS = [
@@ -1047,7 +1048,7 @@ async function viewCreatives() {
   if (rt === S.rt && location.hash === "#creatives") drawCreatives();
 }
 function crTab(t) { const c = crState(); c.tab = t; c.step = 1; drawCreatives(); scrollTo(0, 0); }
-function crSet(k, v) { const c = crState(); c[k] = v; drawCreatives(); }
+function crSet(k, v) { const c = crState(); c[k] = v; if (k === "market") c.lang = (CR_LANGS.find(x => x[1] === CR_MARKET_LANG[v]) || ["de"])[0]; drawCreatives(); }
 function crWorld(id) { const c = crState(); c.worlds.has(id) ? c.worlds.delete(id) : c.worlds.add(id); drawCreatives(); }
 function crFiles(list) {
   const c = crState(); const ok = [...list].filter(f => /^video\//.test(f.type) || /\.(mp4|mov|webm)$/i.test(f.name));
@@ -1096,11 +1097,9 @@ function crSettings(multi) {
   const c = crState();
   return `<div class="cr-grid2">
       <div><span class="cr-lbl">Produit de la nouvelle pub</span>${crProductField()}</div>
-      <div><span class="cr-lbl">Marché</span><button type="button" class="cr-select cr-pick" aria-haspopup="listbox" onclick="crPick(event,this,'market')">${crFlag(c.market)}<span class="cr-val">${esc(c.market)}</span>${ic("down")}</button></div>
+      <div><span class="cr-lbl">Pays et langue de la pub</span><button type="button" class="cr-select cr-pick" aria-haspopup="listbox" onclick="crPick(event,this,'market')">${crFlag(c.market)}<span class="cr-val">${esc(c.market)} <small class="cr-lang">· ${esc(CR_MARKET_LANG[c.market] || "")}</small></span>${ic("down")}</button></div>
     </div>
     <p class="cr-hint">Produits de la boutique ouverte : <b>${esc(S.shop.name)}</b>. Change de boutique en haut à gauche.</p>
-    <span class="cr-lbl">Langue de la pub</span><div class="cr-chips">${crChips(CR_LANGS, c.lang, "crLang")}</div>
-    ${multi ? "" : `<span class="cr-lbl">Format</span><div class="cr-chips">${crChips([["9:16", "9:16"], ["4:5", "4:5"], ["1:1", "1:1"]], c.fmt, "crFmt")}</div>`}
     <label class="cr-lbl" for="crNote">Tes consignes</label>
     <textarea id="crNote" class="cr-field" rows="3" placeholder="${multi ? "Elles passent avant tout, dans chaque univers : une durée, un ton, une scène à garder…" : "Facultatif : un angle, un persona, une offre, ce qu’on doit voir…"}">${esc(c.note)}</textarea>
     <p class="cr-hint">Elles passent avant tout le reste.</p>`;
@@ -1190,11 +1189,11 @@ function crPick(e, btn, kind) {
   if (!m.hidden && m.dataset.for === kind) { m.hidden = true; return; }
   const c = crState();
   const items = kind === "market"
-    ? CR_MARKETS.map(x => [x, crFlag(x), x])
+    ? CR_MARKETS.map(x => [x, crFlag(x), x, CR_MARKET_LANG[x]])
     : (c.products || []).map(x => [x.id, x.image ? `<img class="cr-pimg" src="${esc(x.image)}" alt="">` : `<span class="cr-ph"></span>`, x.title]);
   const cur = kind === "market" ? c.market : (c.products.find(x => x.id === c.product) || c.products[0] || {}).id;
   m.dataset.for = kind;
-  m.innerHTML = items.map(([v, pic, l], i) => `<button role="option" aria-selected="${v === cur}" class="mi cr-opt ${v === cur ? "cur" : ""}" data-i="${i}">${pic}<span>${esc(l)}</span>${v === cur ? ic("check") : ""}</button>`).join("");
+  m.innerHTML = items.map(([v, pic, l, sub], i) => `<button role="option" aria-selected="${v === cur}" class="mi cr-opt ${v === cur ? "cur" : ""}" data-i="${i}">${pic}<span>${esc(l)}${sub ? ` <small class="cr-lang">· ${esc(sub)}</small>` : ""}</span>${v === cur ? ic("check") : ""}</button>`).join("");
   m.querySelectorAll(".cr-opt").forEach(b => b.onclick = () => { m.hidden = true; crKeep(); crSet(kind, items[+b.dataset.i][0]); });
   m.hidden = false;
   const r = btn.getBoundingClientRect();
