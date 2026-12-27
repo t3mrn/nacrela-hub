@@ -1085,7 +1085,7 @@ const CR_VIEWS = ["creatives", "multivers", "mes-creas"], CR_HASH = { iter: "cre
 async function viewCreatives() {
   const c = crState(), rt = S.rt, h = (location.hash || "").slice(1);
   const t = Object.keys(CR_HASH).find(k => CR_HASH[k] === h) || "iter";
-  if (c.tab !== t) { c.tab = t; c.step = 1; if (t === "multi" && c.files.length > 1) c.files = c.files.slice(0, 1); }
+  if (c.tab !== t) { c.tab = t; c.step = 1; if (t === "iter" && c.worlds.size !== 1) c.worlds = new Set([[...c.worlds].find(w => CR_READY.has(w)) || "cartoon"]); if (t === "multi" && c.files.length > 1) c.files = c.files.slice(0, 1); }
   drawCreatives();
   await crProducts();
   if (rt === S.rt && CR_VIEWS.includes((location.hash || "").slice(1))) drawCreatives();
@@ -1093,8 +1093,9 @@ async function viewCreatives() {
 function crTab(t) { const c = crState(); if ((location.hash || "").slice(1) === CR_HASH[t]) { c.step = 1; drawCreatives(); scrollTo(0, 0); } else location.hash = "#" + CR_HASH[t]; }
 function crSet(k, v) { const c = crState(); c[k] = v; if (k === "market") c.lang = (CR_LANGS.find(x => x[1] === CR_MARKET_LANG[v]) || ["de"])[0]; drawCreatives(); }
 function crWorld(id) {
-  const c = crState(), on = !c.worlds.has(id); on ? c.worlds.add(id) : c.worlds.delete(id);
-  if (id === "ugc" && c.tab !== "multi") return drawCreatives();
+  const c = crState();
+  if (c.tab !== "multi") { if (c.worlds.size === 1 && c.worlds.has(id)) return; c.worlds = new Set([id]); return drawCreatives(); } /* un seul style à la fois */
+  const on = !c.worlds.has(id); on ? c.worlds.add(id) : c.worlds.delete(id);
   const b = document.querySelector(`.cr-world[data-w="${id}"]`), bar = document.querySelector(".cr-bar") || document.querySelector("#crDock");
   if (!b || !bar) return drawCreatives();
   b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
@@ -1221,14 +1222,18 @@ function crIter() {
   const c = crState(), n = [...c.worlds].filter(w => CR_READY.has(w)).length;
   return `<section class="cr-idea">
     <h2 class="cr-big">Décris ta <em>créa</em></h2>
-    <p class="muted cr-lead">Tes idées en vrac : l’histoire, le ton, une scène, une réplique… Choisis le style, Claude écrit le script, tu valides, Kie la tourne.</p>
+    <p class="muted cr-lead">Tes idées en vrac : l’histoire, le ton, une scène, une réplique… Choisis un style, Claude écrit le script, tu valides, Kie la tourne.</p>
     <label class="cr-lbl" for="crIdea">Ton idée</label>
     <textarea id="crIdea" class="cr-field cr-ideabox" rows="6" placeholder="Ex. : une fille se fait juger par sa belle-mère parce que ses ongles sont abîmés, elle sort le stylo, 5 minutes plus tard tout le monde veut le même. Ton drôle, à la fin elle dit la marque.">${esc(c.idea || "")}</textarea>
     <span class="cr-lbl">Le style</span>
     ${crWorldGrid()}
-    ${c.worlds.has("ugc") ? `<div class="cr-ugc"><span class="cr-lbl">Ton perso <span class="muted">(UGC : 1 à 3 photos de ton avatar)</span></span><div id="crPersos" class="cr-persos">Chargement…</div></div>` : ""}
+    ${c.worlds.has("ugc") ? `<div class="cr-ugc">
+      <div><span class="cr-lbl">1. Ton perso <span class="muted">(1 à 3 photos de ton avatar)</span></span><div id="crPersos" class="cr-persos">Chargement…</div></div>
+      <div><span class="cr-lbl">2. Ta vidéo de référence <span class="muted">(gestes, timing et son à copier · 13 s max)</span></span>${crDropzone(false)}</div>
+    </div>
+    <div class="cr-ideaset">${crSettings(false, true)}</div>` : `
     <div class="cr-ideaset">${crSettings(false, true)}
-      <span class="cr-lbl">${c.worlds.has("ugc") ? `Vidéo de référence <span class="muted">(UGC : gestes, timing et son à copier · 13 s max)</span>` : `Une inspiration ? <span class="muted">(facultatif : photo ou vidéo)</span>`}</span>${crDropzone(false)}</div>
+      <span class="cr-lbl">Une inspiration ? <span class="muted">(facultatif : photo ou vidéo)</span></span>${crDropzone(false)}</div>`}
     <div class="cr-dock" id="crDock">${crDock()}</div>
   </section>
   <div class="cr-sec"><h2>Tes créas</h2><button class="btn ghost sm" onclick="crTab('mine')">Tout voir</button></div><div id="crList" data-limit="3">${crEmpty()}</div>`;
@@ -1326,7 +1331,7 @@ async function crPersos() {
   if (!c.perso && d.persos.length) c.perso = d.persos[0].id;
   box.innerHTML = d.persos.map(p => `<button type="button" class="cr-perso ${p.id === c.perso ? "on" : ""}" aria-pressed="${p.id === c.perso}" onclick="crState().perso=${p.id};crPersos()">
       <img src="/api/persos/${p.id}/img/0" alt=""><span>${esc(p.name)}</span><i role="button" aria-label="Supprimer ${esc(p.name)}" onclick="event.stopPropagation();crPersoDel(${p.id})">×</i></button>`).join("") +
-    `<label class="cr-perso add"><span class="cr-up"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span>Ajouter un perso</span><input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onchange="crPersoAdd(this)"></label>`;
+    `<label class="cr-perso add"><span class="cr-up"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span>Ajouter</span><input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onchange="crPersoAdd(this)"></label>`;
 }
 async function crPersoAdd(inp) {
   const files = [...inp.files].slice(0, 3); if (!files.length) return;
