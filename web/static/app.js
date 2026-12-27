@@ -1150,7 +1150,6 @@ function crMulti1() {
   const c = crState();
   return `<section class="cr-multi">${crSteps(1)}
     <h2 class="cr-big">Une pub qui a marché.<br><em>On en fait un multivers.</em></h2>
-    <p class="muted cr-lead">Même idée, même argumentaire, dans d’autres univers : cartoon 3D, UGC… De nouvelles pubs à tester, à partir de ce qui marche déjà.</p>
     <div class="cr-narrow">${crDropzone(true)}
     <div class="cr-foot"><span></span><button class="btn primary cr-go" ${c.files.length ? "" : "disabled"} onclick="crState().step=2;drawCreatives();scrollTo(0,0)">Choisir les univers →</button></div></div></section>`;
 }

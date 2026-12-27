@@ -1065,3 +1065,5 @@ body.galaxy .view .head .muted{display:none}
 .cr-world.off .cr-art{filter:grayscale(1)}
 .cr-multi.enter .cr-prog{animation:gxIn .7s cubic-bezier(.2,.8,.2,1) both}
 .cr-world.off>*{opacity:.45}.cr-world.off>.cr-soon{opacity:.9}
+body.galaxy .view .head{display:none}
+body.galaxy .view .topbar{margin-bottom:0}
