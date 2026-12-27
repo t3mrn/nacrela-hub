@@ -7,6 +7,7 @@ const ICONS = {
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
   left: '<path d="M15 6l-6 6 6 6"/>',
   right: '<path d="M9 6l6 6-6 6"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
   arrow: '<path d="M7 17L17 7M8 7h9v9"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
@@ -137,7 +138,7 @@ async function boot() {
   const saved = (() => { try { return +localStorage.getItem("nh_shop"); } catch { return 0; } })();
   S.shop = S.me.shops.find(s => s.id === saved) || S.me.shops[0];
   fillShops();
-  document.addEventListener("click", e => { if (!e.target.closest("#acctMenu,.acct-btn,.acct-mini")) $("#acctMenu").hidden = true; });
+  document.addEventListener("click", e => { if (!e.target.closest("#acctMenu,.acct-btn,.acct-mini,.cr-pick")) $("#acctMenu").hidden = true; });
   window.addEventListener("hashchange", route);
   document.addEventListener("click", e => { if (e.target.closest("[data-close]")) closeSheet(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#sheet").hidden) closeSheet(); });
@@ -167,12 +168,15 @@ function fillShops() {
 function toggleMenu(e, btn) {
   e.stopPropagation();
   const m = $("#acctMenu");
-  if (!m.hidden) { m.hidden = true; return; }
-  m.innerHTML = S.me.shops.map(sh => `<button role="menuitem" class="mi ${sh.id === S.shop.id ? "cur" : ""}" onclick="setShop(${sh.id});$('#acctMenu').hidden=true">${shopBadge(sh)}<span>${esc(sh.name)}</span>${sh.id === S.shop.id ? ic("check") : ""}</button>`).join("") +
-    `<button role="menuitem" class="mi" onclick="$('#acctMenu').hidden=true;location.hash='#comptes';setTimeout(newShop,300)"><span class="mi-ic">${ic("plus")}</span><span>Ajouter une boutique</span></button>
-     <hr><div class="mi user"><span class="avatar">${esc(initials(S.whoName))}</span><span><b>${esc(S.whoName)}</b><small>Accès privé</small></span></div>
+  const mode = btn.classList.contains("logo-btn") ? "shop" : btn.classList.contains("acct-btn") ? "me" : "all";
+  if (!m.hidden && m.dataset.mode === mode && !m.dataset.for) { m.hidden = true; return; }
+  m.dataset.for = ""; m.dataset.mode = mode; m.style.maxHeight = ""; m.style.overflowY = "";
+  const shops = S.me.shops.map(sh => `<button role="menuitem" class="mi ${sh.id === S.shop.id ? "cur" : ""}" onclick="setShop(${sh.id});$('#acctMenu').hidden=true">${shopBadge(sh)}<span>${esc(sh.name)}</span>${sh.id === S.shop.id ? ic("check") : ""}</button>`).join("") +
+    `<button role="menuitem" class="mi" onclick="$('#acctMenu').hidden=true;location.hash='#comptes';setTimeout(newShop,300)"><span class="mi-ic">${ic("plus")}</span><span>Ajouter une boutique</span></button>`;
+  const me = `<div class="mi user"><span class="avatar">${esc(initials(S.whoName))}</span><span><b>${esc(S.whoName)}</b><small>Accès privé</small></span></div>
      <a role="menuitem" class="mi" href="#reglages" onclick="$('#acctMenu').hidden=true"><span class="mi-ic">${ic("edit")}</span><span>Mon code d'accès</span></a>
      <a role="menuitem" class="mi" href="/logout"><span class="mi-ic">${ic("ext")}</span><span>Se déconnecter</span></a>`;
+  m.innerHTML = mode === "shop" ? shops : mode === "me" ? me : shops + "<hr>" + me;
   m.hidden = false;
   const r = btn.getBoundingClientRect(), mob = innerWidth < 760;
   m.style.left = mob ? "auto" : r.left + "px";
@@ -1064,8 +1068,7 @@ function crProductField() {
   if (c.products === null) return `<div class="cr-field cr-load">Chargement des produits…</div>`;
   if (!c.products.length) return `<input class="cr-field" id="crProdTxt" placeholder="Nom du produit" value="${esc(c.product)}" oninput="crState().product=this.value"><small class="muted">${c.perr ? "Produits Shopify indisponibles : " + esc(c.perr) : "Aucun produit actif dans cette boutique."}</small>`;
   const p = c.products.find(x => x.id === c.product) || c.products[0];
-  return `<div class="cr-select">${p.image ? `<img src="${esc(p.image)}" alt="">` : `<span class="cr-ph"></span>`}
-    <select id="crProd" aria-label="Produit" onchange="crKeep();crSet('product',this.value)">${c.products.map(x => `<option value="${esc(x.id)}" ${x.id === p.id ? "selected" : ""}>${esc(x.title)}</option>`).join("")}</select></div>`;
+  return `<button type="button" class="cr-select cr-pick" aria-haspopup="listbox" onclick="crPick(event,this,'product')">${p.image ? `<img src="${esc(p.image)}" alt="">` : `<span class="cr-ph"></span>`}<span class="cr-val">${esc(p.title)}</span>${ic("down")}</button>`;
 }
 function crDropzone(multi) {
   const c = crState();
@@ -1091,7 +1094,7 @@ function crSettings(multi) {
   const c = crState();
   return `<div class="cr-grid2">
       <div><span class="cr-lbl">Produit de la nouvelle pub</span>${crProductField()}</div>
-      <div><span class="cr-lbl">Marché</span><div class="cr-select"><select aria-label="Marché" onchange="crKeep();crSet('market',this.value)">${CR_MARKETS.map(m => `<option ${m === c.market ? "selected" : ""}>${m}</option>`).join("")}</select></div></div>
+      <div><span class="cr-lbl">Marché</span><button type="button" class="cr-select cr-pick" aria-haspopup="listbox" onclick="crPick(event,this,'market')">${crFlag(c.market)}<span class="cr-val">${esc(c.market)}</span>${ic("down")}</button></div>
     </div>
     <p class="cr-hint">Produits de la boutique ouverte : <b>${esc(S.shop.name)}</b>. Change de boutique en haut à gauche.</p>
     <span class="cr-lbl">Langue de la pub</span><div class="cr-chips">${crChips(CR_LANGS, c.lang, "crLang")}</div>
@@ -1164,3 +1167,38 @@ function crMine() {
 }
 
 boot();
+
+/* Drapeaux (SVG intégrés : les emojis drapeaux ne s'affichent pas sous Windows) */
+const CR_FLAGS = {
+  "France": '<rect width="3" height="2" fill="#ED2939"/><rect width="2" height="2" fill="#fff"/><rect width="1" height="2" fill="#002395"/>',
+  "Allemagne": '<rect width="3" height="2" fill="#FFCE00"/><rect width="3" height="1.333" fill="#DD0000"/><rect width="3" height=".667" fill="#000"/>',
+  "Autriche": '<rect width="3" height="2" fill="#ED2939"/><rect y=".667" width="3" height=".667" fill="#fff"/>',
+  "Suisse": '<rect width="3" height="2" fill="#DA291C"/><rect x="1.3" y=".5" width=".4" height="1" fill="#fff"/><rect x="1" y=".8" width="1" height=".4" fill="#fff"/>',
+  "Belgique": '<rect width="3" height="2" fill="#EF3340"/><rect width="2" height="2" fill="#FDDA24"/><rect width="1" height="2" fill="#000"/>',
+  "Pays-Bas": '<rect width="3" height="2" fill="#21468B"/><rect width="3" height="1.333" fill="#fff"/><rect width="3" height=".667" fill="#AE1C28"/>',
+  "Italie": '<rect width="3" height="2" fill="#CE2B37"/><rect width="2" height="2" fill="#fff"/><rect width="1" height="2" fill="#009246"/>',
+  "Espagne": '<rect width="3" height="2" fill="#AA151B"/><rect y=".5" width="3" height="1" fill="#F1BF00"/>',
+  "Royaume-Uni": '<rect width="3" height="2" fill="#012169"/><path d="M0 0L3 2M3 0L0 2" stroke="#fff" stroke-width=".4"/><path d="M0 0L3 2M3 0L0 2" stroke="#C8102E" stroke-width=".15"/><path d="M1.5 0V2M0 1H3" stroke="#fff" stroke-width=".6"/><path d="M1.5 0V2M0 1H3" stroke="#C8102E" stroke-width=".35"/>',
+  "États-Unis": '<rect width="3" height="2" fill="#fff"/><path d="M0 .077H3M0 .385H3M0 .692H3M0 1H3M0 1.308H3M0 1.615H3M0 1.923H3" stroke="#B22234" stroke-width=".154"/><rect width="1.2" height="1.077" fill="#3C3B6E"/>'
+};
+function crFlag(m) { return `<svg class="cr-flag" viewBox="0 0 3 2" aria-hidden="true">${CR_FLAGS[m] || '<rect width="3" height="2" fill="#ddd"/>'}</svg>`; }
+function crPick(e, btn, kind) {
+  e.stopPropagation();
+  const m = $("#acctMenu");
+  if (!m.hidden && m.dataset.for === kind) { m.hidden = true; return; }
+  const c = crState();
+  const items = kind === "market"
+    ? CR_MARKETS.map(x => [x, crFlag(x), x])
+    : (c.products || []).map(x => [x.id, x.image ? `<img class="cr-pimg" src="${esc(x.image)}" alt="">` : `<span class="cr-ph"></span>`, x.title]);
+  const cur = kind === "market" ? c.market : (c.products.find(x => x.id === c.product) || c.products[0] || {}).id;
+  m.dataset.for = kind;
+  m.innerHTML = items.map(([v, pic, l], i) => `<button role="option" aria-selected="${v === cur}" class="mi cr-opt ${v === cur ? "cur" : ""}" data-i="${i}">${pic}<span>${esc(l)}</span>${v === cur ? ic("check") : ""}</button>`).join("");
+  m.querySelectorAll(".cr-opt").forEach(b => b.onclick = () => { m.hidden = true; crKeep(); crSet(kind, items[+b.dataset.i][0]); });
+  m.hidden = false;
+  const r = btn.getBoundingClientRect();
+  m.style.left = r.left + "px"; m.style.right = "auto"; m.style.width = r.width + "px";
+  const h = Math.min(m.scrollHeight, 360), room = innerHeight - r.bottom - 16;
+  m.style.maxHeight = "360px"; m.style.overflowY = "auto";
+  m.style.top = (room >= h || r.top < h ? r.bottom + 6 : r.top - h - 6) + "px";
+}
+addEventListener("scroll", () => { const m = $("#acctMenu"); if (m && !m.hidden && m.dataset.for) m.hidden = true; }, { passive: true });

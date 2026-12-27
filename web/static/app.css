@@ -921,7 +921,7 @@ textarea.cr-field{resize:vertical}.cr-load{display:flex;align-items:center;color
 @media (min-width:760px){
   body{background:#171315}
   body::before{display:none}
-  .app{gap:0;padding:8px 0 0 0;min-height:100vh}
+  .app{gap:0;padding:8px 8px 8px 0;min-height:100vh}
   .side{width:236px;top:8px;height:calc(100vh - 8px);background:transparent;border:0;box-shadow:none;border-radius:0;padding:10px 12px 14px;color:#EDE7E5}
   .logo-btn{border-bottom-color:rgba(255,255,255,.08);color:#fff;border-radius:12px}
   .logo-btn:hover{background:rgba(255,255,255,.05)}
@@ -934,5 +934,22 @@ textarea.cr-field{resize:vertical}.cr-load{display:flex;align-items:center;color
   .acct-btn{background:rgba(255,255,255,.06);border-color:transparent;color:#fff;border-radius:12px}
   .acct-btn:hover{background:rgba(255,255,255,.11);box-shadow:none}
   .acct-btn .me-txt small,.acct-btn .ic{color:#9C9396}
-  .view{min-height:calc(100vh - 8px);box-sizing:border-box;border:0;border-radius:18px 0 0 0;background:#FAF7F5;box-shadow:none;padding:24px clamp(20px,2.6vw,40px) 48px}
+  .view{min-height:calc(100vh - 16px);box-sizing:border-box;border:0;border-radius:18px;background:#FAF7F5;box-shadow:none;padding:24px clamp(20px,2.6vw,40px) 48px}
 }
+
+/* Panneau arrondi partout : un cadre sombre fixe masque ce qui défile au-dessus et en dessous (ordinateur) */
+@media (min-width:760px){
+  body::after{content:"";position:fixed;top:8px;right:8px;bottom:8px;left:236px;border-radius:18px;box-shadow:0 0 0 100vmax #171315;pointer-events:none;z-index:35}
+  .side{z-index:36}
+  .view.fit{height:calc(100vh - 16px)}
+}
+/* Listes déroulantes Créatives (produit, marché avec drapeaux) */
+.cr-pick{width:100%;cursor:pointer;text-align:left;font:500 15px var(--sans);color:var(--ink);transition:border-color .15s,box-shadow .15s}
+.cr-pick:hover{border-color:#DDBFC8}
+.cr-pick:focus-visible{outline:none;border-color:var(--ink);box-shadow:0 0 0 3px rgba(224,66,143,.15)}
+.cr-pick .cr-val{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cr-pick>.ic{width:18px;height:18px;color:var(--ink2);flex:none}
+.cr-flag{width:24px;height:16px;border-radius:3px;flex:none;box-shadow:0 0 0 1px rgba(0,0,0,.08)}
+.cr-opt{min-height:44px}
+.cr-opt .cr-pimg,.cr-opt .cr-ph{width:28px;height:28px;border-radius:7px;object-fit:cover;flex:none}
+.cr-opt .cr-ph,.cr-opt .cr-pimg{flex:0 0 28px!important}
