@@ -770,7 +770,7 @@ async def creas_list(req: Request):
         _cr_resumed = True
         crea.resume_all()
     shop = core.shop(_sid(req))
-    return JSONResponse({"creas": crea.listing(shop["id"]), "kie": bool(crea.kie_key())})
+    return JSONResponse({"creas": crea.listing(shop["id"]), "kie": bool(crea.kie_key()), "claude": bool(crea.claude_key())})
 
 
 @guard
@@ -831,6 +831,7 @@ async def creas_new(req: Request):
     ids = crea.create_requests(shop["id"], kind, worlds, product, str(form.get("market") or "")[:40], str(form.get("lang") or "")[:10],
                                note, dest, name, pid, pimgs)
     core.log("crea_request", {"ids": ids, "worlds": worlds, "kind": kind})
+    crea.write_later(ids)
     return JSONResponse({"ids": ids})
 
 
@@ -887,6 +888,42 @@ async def crea_to_drive(req: Request):
     res = await run_in_threadpool(core.upload_to_drive, Path(r["video"]), name, shop["folder_id"], "video/mp4")
     core.log("upload", {"shop": shop["name"], "files": [name]})
     return JSONResponse(res)
+
+
+@guard
+async def claude_api(req: Request):
+    """Clé API Anthropic : Claude écrit les scripts des créas tout seul. Jamais renvoyée au navigateur."""
+    if req.method == "GET":
+        return JSONResponse({"configured": bool(crea.claude_key()), "model": crea.CLAUDE_MODEL})
+    b = await req.json()
+    if b.get("disconnect"):
+        crea.CLAUDE_FILE.unlink(missing_ok=True)
+        core.log("claude_removed", {})
+        return JSONResponse({"ok": True})
+    key = str(b.get("key", "")).strip()
+    if len(key) < 20 or any(ch.isspace() for ch in key):
+        return JSONResponse({"error": "Clé invalide"}, status_code=400)
+    if not await crea.claude_check(key):
+        return JSONResponse({"error": "Anthropic refuse cette clé"}, status_code=400)
+    crea.CLAUDE_FILE.write_text(key)
+    crea.CLAUDE_FILE.chmod(0o600)
+    core.log("claude_set", {})
+    for r in crea.listing(status="attente_script", limit=20):  # les demandes déjà en attente
+        asyncio.get_running_loop().create_task(crea.write_script(r["id"]))
+    return JSONResponse({"ok": True})
+
+
+@guard
+async def crea_rewrite(req: Request):
+    if not crea.claude_key():
+        return JSONResponse({"error": "Ajoute la clé Claude (Anthropic) dans Réglages"}, status_code=400)
+    b = await req.json()
+    cid = int(req.path_params["cid"])
+    r = crea.get(cid)
+    if not r or r["status"] in ("en_cours", "prete"):
+        return JSONResponse({"error": "Impossible de réécrire cette créa"}, status_code=400)
+    asyncio.get_running_loop().create_task(crea.write_script(cid, str(b.get("extra", ""))))
+    return JSONResponse({"ok": True})
 
 
 @guard
@@ -1041,6 +1078,8 @@ routes = [
     Route("/api/kie", kie, methods=["GET", "POST"]),
     Route("/api/skills", skills_api, methods=["GET", "POST"]),
     Route("/api/persos", persos_api, methods=["GET", "POST"]),
+    Route("/api/claude", claude_api, methods=["GET", "POST"]),
+    Route("/api/creas/{cid:int}/rewrite", crea_rewrite, methods=["POST"]),
     Route("/api/persos/{pid:int}/img/{n:int}", perso_img),
     Route("/api/shops/{sid:int}/creas", creas_list),
     Route("/api/shops/{sid:int}/creas/new", creas_new, methods=["POST"]),

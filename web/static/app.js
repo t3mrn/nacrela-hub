@@ -831,6 +831,7 @@ async function viewSettings() {
         <label for="shSec">Secret</label><input id="shSec" type="password" autocomplete="off">
         <button class="btn primary" id="shGo" style="margin-top:10px">Connecter</button>`}
     </div>
+    <div class="card" id="clCard"><div class="card-h"><span class="circle">${ic("sparkle")}</span><h2>Claude · écriture des scripts</h2></div><p class="muted">Chargement…</p></div>
     <div class="card" id="skCard"><div class="card-h"><span class="circle">${ic("sparkle")}</span><h2>Skills des créas</h2></div><p class="muted">Chargement…</p></div>
     <div class="card" id="kieCard"><div class="card-h"><span class="circle">${ic("sparkle")}</span><h2>Kie AI · génération des créas</h2></div><p class="muted">Chargement…</p></div>
     <div class="card"><div class="card-h"><span class="circle">${ic("edit")}</span><h2>Mon prénom</h2></div><p class="muted">Affiché dans les notifications, le journal et sous les créas que tu ajoutes.</p>
@@ -842,7 +843,7 @@ async function viewSettings() {
       <label>Ton lien perso (secret, ne le partage pas)</label>
       <div class="row"><input id="mcpU" type="password" readonly value="${esc(m.mcp_personal || "")}" style="flex:1;min-width:0"><button class="btn" id="mcpShow">Voir</button><button class="btn primary" id="mcpCp">Copier</button></div></div>
     <div class="card"><div class="card-h"><span class="circle">${ic("chart")}</span><h2>Journal</h2></div><div id="jr" class="tiny muted">Chargement…</div></div></div></div>`);
-  kieCard(); skCard();
+  kieCard(); skCard(); clCard();
   $("#mcpShow").onclick = () => { const i = $("#mcpU"); i.type = i.type === "password" ? "text" : "password"; };
   $("#mcpCp").onclick = async () => { const i = $("#mcpU"); try { await navigator.clipboard.writeText(i.value); toast("Lien copié ✓"); } catch (e) { i.type = "text"; i.select(); toast("Sélectionné : fais Ctrl+C"); } };
   if ($("#shGo")) $("#shGo").onclick = async () => { const b = $("#shGo"); b.disabled = true; try { const r = await api(`/api/shops/${S.shop.id}/shopify`, { method: "POST", json: { domain: $("#shDom").value, client_id: $("#shId").value, client_secret: $("#shSec").value } }); toast(`${r.name} connectée ✓`); viewSettings(); } catch (e) { toast(e.message, true); b.disabled = false; } };
@@ -850,8 +851,22 @@ async function viewSettings() {
   $("#mnGo").onclick = async () => { try { const r = await api("/api/my-name", { method: "POST", json: { name: $("#mn").value } }); S.me.names = r.names; S.whoName = WHO_NAME(S.me.who); toast("Prénom enregistré ✓"); } catch (e) { toast(e.message, true); } };
   $("#mcGo").onclick = async () => { try { await api("/api/my-code", { method: "POST", json: { code: $("#mc").value } }); toast("Code enregistré ✓"); $("#mc").value = ""; } catch (e) { toast(e.message, true); } };
   $("#gSave").onclick = async () => { try { await api("/api/google/client", { method: "POST", json: { client_id: $("#gid").value, client_secret: $("#gsec").value } }); toast("Enregistré"); viewSettings(); } catch (e) { toast(e.message, true); } };
-  try { const j = await api("/api/journal"); const AF = { login: "connexion", login_fail: "connexion refusée", upload: "import de créa", publish: "publication", scheduled_cancel: "publication annulée", google_connected: "Google connecté", google_client_set: "accès Google configuré", shopify_connected: "Shopify connecté", invoice_paid: "facture réglée", invoice_unpaid: "facture remise à régler", invoice_added: "facture ajoutée", shopify_disconnected: "Shopify déconnecté", code_changed: "code d'accès changé", create_shop: "boutique ajoutée", drive_rename: "créa renommée", drive_delete: "créa supprimée", drive_move: "créa déplacée", drive_create_folder: "dossier créé", kie_set: "clé Kie enregistrée", skill_installed: "skill installé", skill_removed: "skill retiré", crea_request: "demande de créa", crea_generate: "génération lancée", crea_delete: "créa supprimée", kie_removed: "clé Kie retirée", shop_folder: "dossier de boutique créé", web_error: "erreur" };
+  try { const j = await api("/api/journal"); const AF = { login: "connexion", login_fail: "connexion refusée", upload: "import de créa", publish: "publication", scheduled_cancel: "publication annulée", google_connected: "Google connecté", google_client_set: "accès Google configuré", shopify_connected: "Shopify connecté", invoice_paid: "facture réglée", invoice_unpaid: "facture remise à régler", invoice_added: "facture ajoutée", shopify_disconnected: "Shopify déconnecté", code_changed: "code d'accès changé", create_shop: "boutique ajoutée", drive_rename: "créa renommée", drive_delete: "créa supprimée", drive_move: "créa déplacée", drive_create_folder: "dossier créé", kie_set: "clé Kie enregistrée", claude_set: "Claude branché", claude_removed: "Claude retiré", crea_script_auto: "script écrit par Claude", skill_installed: "skill installé", skill_removed: "skill retiré", crea_request: "demande de créa", crea_generate: "génération lancée", crea_delete: "créa supprimée", kie_removed: "clé Kie retirée", shop_folder: "dossier de boutique créé", web_error: "erreur" };
     $("#jr").innerHTML = j.slice(0, 40).map(r => `<div>${fmtDate(r.ts)} · <b>${esc(WHO_NAME(r.who))}</b> · ${esc(AF[r.action] || r.action)}</div>`).join("") || "Vide."; } catch (e) { $("#jr").textContent = e.message; }
+}
+async function clCard() {
+  const el = $("#clCard"); if (!el) return;
+  const h = el.querySelector(".card-h").outerHTML;
+  let st; try { st = await rawApi("/api/claude"); } catch (e) { el.innerHTML = h + `<p class="muted">${esc(e.message)}</p>`; return; }
+  if (!$("#clCard")) return;
+  el.innerHTML = h + (st.configured
+    ? `<p><span class="chip ok">Branché</span> Claude écrit le script de chaque créa tout seul, en suivant le skill du style. Tu n'as plus qu'à valider.</p>
+       <div class="row"><button class="btn" id="clChg">Changer de clé</button><button class="btn ghost" id="clDel">Retirer</button></div>`
+    : `<p class="muted">Pour que les scripts s'écrivent automatiquement, colle une clé API Anthropic (console.anthropic.com → API Keys). Elle est facturée à part de ton abonnement Claude, quelques centimes par script. Elle reste sur le serveur, jamais réaffichée.</p>`) +
+    `<div id="clForm" ${st.configured ? "hidden" : ""}><label for="clK">Clé API Anthropic</label><div class="row"><input id="clK" type="password" autocomplete="off" spellcheck="false" style="flex:1;min-width:0"><button class="btn primary" id="clGo">Enregistrer</button></div></div>`;
+  if ($("#clChg")) $("#clChg").onclick = () => { $("#clForm").hidden = false; $("#clK").focus(); };
+  if ($("#clDel")) $("#clDel").onclick = async () => { try { await api("/api/claude", { method: "POST", json: { disconnect: true } }); toast("Clé retirée"); clCard(); } catch (e) { toast(e.message, true); } };
+  $("#clGo").onclick = async () => { const b = $("#clGo"); b.disabled = true; try { await api("/api/claude", { method: "POST", json: { key: $("#clK").value } }); $("#clK").value = ""; toast("Claude branché ✓ Les scripts en attente s'écrivent"); clCard(); } catch (e) { toast(e.message, true); b.disabled = false; } };
 }
 async function skCard() {
   const el = $("#skCard"); if (!el) return;
@@ -1300,11 +1315,12 @@ async function crLoad() {
   let list = d.creas.filter(x => f === "all" || (f === "iter" && x.kind !== "multi") || (f === "multi" && x.kind === "multi") || (f === "todo" && x.status === "script_pret") || (f === "prete" && x.status === "prete"));
   if (box.dataset.limit) list = list.slice(0, +box.dataset.limit);
   const open = new Set([...box.querySelectorAll("details[open]")].map(x => x.dataset.id));
-  box.innerHTML = list.length ? `<div class="crl">${list.map(x => crCard(x, d.kie, open.has(String(x.id)))).join("")}</div>` : crEmpty();
+  box.innerHTML = list.length ? `<div class="crl">${list.map(x => crCard(x, d.kie, open.has(String(x.id)), d.claude)).join("")}</div>` : crEmpty();
   clearTimeout(_crTimer);
-  if (d.creas.some(x => x.status === "en_cours")) _crTimer = setTimeout(() => { if (rt === S.rt && !document.hidden) crLoad(); }, 20000);
+  const writing = d.creas.some(x => x.writing);
+  if (writing || d.creas.some(x => x.status === "en_cours")) _crTimer = setTimeout(() => { if (rt === S.rt && !document.hidden) crLoad(); }, writing ? 5000 : 20000);
 }
-function crCard(x, kie, open) {
+function crCard(x, kie, open, claude) {
   const [lab, cls] = CR_ST[x.status] || [x.status, ""], cost = x.cost || 840;
   const media = x.status === "prete" && x.has_video
     ? `<video class="crl-v" src="/api/creas/${x.id}/video" controls playsinline preload="metadata"></video>`
@@ -1312,10 +1328,12 @@ function crCard(x, kie, open) {
     : /\.(jpe?g|png|webp)$/i.test(x.src_name || "") ? `<img class="crl-v src" src="/api/creas/${x.id}/src" alt="">`
     : `<video class="crl-v src" src="/api/creas/${x.id}/src" muted loop playsinline autoplay preload="metadata"></video>`;
   let body = "";
-  if (x.status === "attente_script") body = `<p class="muted crl-hint">Demande à Claude, avec le connecteur Nacrela Hub : <b>« écris les scripts de mes créas en attente »</b>. Le script apparaîtra ici pour que tu le valides.</p>`;
+  if (x.status === "attente_script") body = x.writing
+    ? `<div class="crl-run"><i></i><span>Claude écrit le script en suivant le skill… environ 1 minute.</span></div>`
+    : `${x.error ? `<p class="crl-err">${esc(x.error)}</p>` : ""}<p class="muted crl-hint">${claude ? `<button class="btn sm" onclick="crRewrite(${x.id})">Relancer l’écriture</button>` : `Branche Claude dans <a href="#reglages">Réglages</a> pour que le script s’écrive tout seul, ou demande-le à Claude avec le connecteur Nacrela Hub : <b>« écris les scripts de mes créas en attente »</b>.`}</p>`;
   if (x.status === "script_pret" || x.status === "echec") body = `${x.status === "echec" ? `<p class="crl-err">${esc(x.error || "La génération a échoué.")}</p>` : ""}
       <details class="crl-script" data-id="${x.id}" ${open ? "open" : ""}><summary>Voir et modifier le script</summary><textarea class="cr-field" id="crs${x.id}" rows="10">${esc(x.script || "")}</textarea>
-        <button class="btn sm" onclick="crSaveScript(${x.id})">Enregistrer le script</button></details>
+        <span class="row"><button class="btn sm" onclick="crSaveScript(${x.id})">Enregistrer le script</button>${claude ? `<button class="btn sm ghost" onclick="crRewrite(${x.id}, true)">Réécrire avec Claude</button>` : ""}</span></details>
       <div class="crl-go"><span class="muted">${x.dur || 30} s · ${esc(x.res || "480p")} · <b>${cost} crédits Kie</b>${kie ? "" : " · ajoute ta clé Kie dans Réglages"}</span>
         <button class="btn primary" ${x.script && kie ? "" : "disabled"} onclick="crGenerate(${x.id},${cost})">${ic("sparkle")} ${x.status === "echec" ? "Relancer" : "Valider et générer"}</button></div>`;
   if (x.status === "en_cours") body = `<div class="crl-run"><i></i><span>Kie tourne la vidéo… 5 à 15 minutes. Tu peux fermer la page.</span></div>`;
@@ -1344,6 +1362,11 @@ async function crPersoAdd(inp) {
   try { const r = await crUpload("/api/persos", fd, () => {}); crState().perso = r.id; toast(`Perso « ${r.name} » ajouté ✓`); crPersos(); } catch (e) { toast(e.message, true); }
 }
 async function crPersoDel(id) { if (!confirm("Supprimer ce perso ?")) return; try { await api("/api/persos", { method: "POST", json: { remove: id } }); if (crState().perso === id) crState().perso = 0; crPersos(); } catch (e) { toast(e.message, true); } }
+async function crRewrite(id, ask) {
+  const extra = ask ? prompt("Une retouche à demander à Claude ? (facultatif)", "") : "";
+  if (extra === null) return;
+  try { await api(`/api/creas/${id}/rewrite`, { method: "POST", json: { extra } }); toast("Claude réécrit le script…"); setTimeout(crLoad, 1500); } catch (e) { toast(e.message, true); }
+}
 async function crSaveScript(id) { try { await api(`/api/creas/${id}/script`, { method: "POST", json: { script: $("#crs" + id).value } }); toast("Script enregistré ✓"); crLoad(); } catch (e) { toast(e.message, true); } }
 async function crGenerate(id, cost) {
   if (!confirm(`Lancer la génération ? Ça dépense environ ${cost} crédits Kie.`)) return;

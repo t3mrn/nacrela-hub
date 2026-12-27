@@ -159,28 +159,7 @@ def journal(limit: int = 30) -> list[dict]:
 
 
 # ---------------- Créatives IA (onglet Créatives du Studio) ----------------
-CREA_METHODE = (
-    "Méthode script cartoon 3D (Seedance 2.5, 30 s, vertical) : un héros seul proche du client avec le produit ; "
-    "un antagoniste réaliste et méprisant qui dit des phrases qu'on entend vraiment ; 10 à 14 s de vrai dialogue au début ; "
-    "un événement extérieur oblige le produit à faire ses preuves ; 2 gros plans du produit qui agit puis un ralenti face caméra ; "
-    "l'antagoniste se retourne (« Attends… ça vient d'où ? ») ; fin : le héros regarde la caméra et dit la marque, UNE seule fois. "
-    "Dernière réplique finie vers 26-27 s. Mise en scène en anglais, répliques dans la langue du marché entre « », toujours "
-    "attribuées (« Léa says in German: « … » »), 4 à 10 mots, un seul personnage à la fois. Style : stylized Pixar-like 3D cartoon. "
-    "Personnages figés (coiffure, vêtements plain précis), un seul décor. Écrire « NO brand logos, no text » : zéro logo, même "
-    "celui du produit. Aucun chiffre ni prix à l'oral, rien d'inventé (avis, promo, effet), le cartoon ne montre que ce que le "
-    "produit fait vraiment. Ne jamais reprendre les images, la voix ou le logo du concurrent : seulement la mécanique.")
-
-
-UGC_METHODE = (
-    "UGC Muse 2 (muse/video-2-0) : le prompt doit rester COURT (6 à 10 lignes) : trop de détails abîment la vidéo. "
-    "Muse reçoit les photos du perso (@Image1, @Image2…), la photo du produit en dernière image, et la vidéo de référence "
-    "@Video1 (gestes, timing, son). Structure : 1) « MOST IMPORTANT: the woman is EXACTLY the person of @Image1 and @Image2, "
-    "same face from first to last frame. The person in @Video1 is a different person: copy ONLY her movements, NEVER her face. » "
-    "2) « She copies @Video1: same moves, same timing, same mouth movements, perfectly lip-synced to the sound of @Video1. » "
-    "3) l'histoire voulue en une ou deux phrases simples, avec le produit de la dernière image tenu ou montré (exactement "
-    "le même, sans logo inventé). 4) « Natural proportions, head NOT oversized. Raw iPhone footage, not cinematic. Keep exactly "
-    "the sound of @Video1, no added voice, no text, no subtitles. » Ne jamais utiliser le visage d'une vraie personne sans son "
-    "accord ; logos de marques et sons sous droits = organique seulement.")
+CREA_METHODE, UGC_METHODE = crea.CREA_METHODE, crea.UGC_METHODE
 
 
 @mcp.tool()

@@ -109,6 +109,7 @@ def _row(r) -> dict:
     d["n_pimgs"] = len(json.loads(d.pop("pimgs", None) or "[]"))
     d["has_video"] = bool(d.pop("video", None))
     d["world_name"] = WORLDS.get(d["world"], d["world"])
+    d["writing"] = d["id"] in globals().get("_WRITING", set())
     if d.get("perso_id"):
         pz = perso(d["perso_id"])
         d["perso_name"] = pz["name"] if pz else ""
@@ -456,3 +457,159 @@ def check_script(script: str, lang: str, brand: str = "") -> list[str]:
     if "no brand logo" not in script.lower():
         avis.append("la consigne « NO brand logos » manque")
     return avis
+
+
+# ---------------- Méthodes par défaut (si aucun skill envoyé) ----------------
+CREA_METHODE = (
+    "Méthode script cartoon 3D (Seedance 2.5, 30 s, vertical) : un héros seul proche du client avec le produit ; "
+    "un antagoniste réaliste et méprisant qui dit des phrases qu'on entend vraiment ; 10 à 14 s de vrai dialogue au début ; "
+    "un événement extérieur oblige le produit à faire ses preuves ; 2 gros plans du produit qui agit puis un ralenti face caméra ; "
+    "l'antagoniste se retourne (« Attends… ça vient d'où ? ») ; fin : le héros regarde la caméra et dit la marque, UNE seule fois. "
+    "Dernière réplique finie vers 26-27 s. Mise en scène en anglais, répliques dans la langue du marché entre « », toujours "
+    "attribuées (« Léa says in German: « … » »), 4 à 10 mots, un seul personnage à la fois. Style : stylized Pixar-like 3D cartoon. "
+    "Personnages figés (coiffure, vêtements plain précis), un seul décor. Écrire « NO brand logos, no text » : zéro logo, même "
+    "celui du produit. Aucun chiffre ni prix à l'oral, rien d'inventé (avis, promo, effet), le cartoon ne montre que ce que le "
+    "produit fait vraiment. Ne jamais reprendre les images, la voix ou le logo du concurrent : seulement la mécanique.")
+
+
+UGC_METHODE = (
+    "UGC Muse 2 (muse/video-2-0) : le prompt doit rester COURT (6 à 10 lignes) : trop de détails abîment la vidéo. "
+    "Muse reçoit les photos du perso (@Image1, @Image2…), la photo du produit en dernière image, et la vidéo de référence "
+    "@Video1 (gestes, timing, son). Structure : 1) « MOST IMPORTANT: the woman is EXACTLY the person of @Image1 and @Image2, "
+    "same face from first to last frame. The person in @Video1 is a different person: copy ONLY her movements, NEVER her face. » "
+    "2) « She copies @Video1: same moves, same timing, same mouth movements, perfectly lip-synced to the sound of @Video1. » "
+    "3) l'histoire voulue en une ou deux phrases simples, avec le produit de la dernière image tenu ou montré (exactement "
+    "le même, sans logo inventé). 4) « Natural proportions, head NOT oversized. Raw iPhone footage, not cinematic. Keep exactly "
+    "the sound of @Video1, no added voice, no text, no subtitles. » Ne jamais utiliser le visage d'une vraie personne sans son "
+    "accord ; logos de marques et sons sous droits = organique seulement.")
+
+
+# ---------------- Claude écrit les scripts tout seul (clé API Anthropic dans Réglages) ----------------
+CLAUDE_FILE = core.DATA / "claude_key"
+CLAUDE_MODEL = "claude-sonnet-5-5"
+_WRITING: set[int] = set()
+
+
+def claude_key() -> str:
+    try:
+        return CLAUDE_FILE.read_text().strip()
+    except OSError:
+        return ""
+
+
+def _img_b64(path: str, max_px: int = 1024):
+    """Image réduite (JPEG) en base64 pour l'API Claude."""
+    import base64
+    import tempfile
+    out = Path(tempfile.mkstemp(suffix=".jpg", dir=DIR)[1])
+    try:
+        subprocess.run([ffmpeg(), "-y", "-loglevel", "error", "-i", path, "-vf", f"scale='min({max_px},iw)':-2", "-frames:v", "1",
+                        "-q:v", "4", str(out)], timeout=60, check=True)
+        return base64.b64encode(out.read_bytes()).decode()
+    except Exception:
+        return None
+    finally:
+        out.unlink(missing_ok=True)
+
+
+async def claude_check(key: str) -> bool:
+    async with httpx.AsyncClient(timeout=20) as h:
+        r = await h.get("https://api.anthropic.com/v1/models", headers={"x-api-key": key, "anthropic-version": "2023-06-01"})
+    return r.status_code == 200
+
+
+async def _claude(key: str, system: str, content: list) -> str:
+    async with httpx.AsyncClient(timeout=300) as h:
+        r = await h.post("https://api.anthropic.com/v1/messages",
+                         headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
+                         json={"model": CLAUDE_MODEL, "max_tokens": 6000, "system": system, "messages": [{"role": "user", "content": content}]})
+    j = r.json()
+    if r.status_code != 200:
+        raise RuntimeError((j.get("error") or {}).get("message") or f"Claude a répondu {r.status_code}")
+    return "".join(b.get("text", "") for b in j.get("content", []) if b.get("type") == "text")
+
+
+def _brief(r: dict) -> list:
+    """Contenu envoyé à Claude : la demande, puis les images (perso, référence, produit)."""
+    from starlette.concurrency import run_in_threadpool  # noqa: F401  (appelé depuis un thread)
+    prod = json.loads(r["product"] or "{}")
+    world = r["world"]
+    txt = (f"Demande n°{r['id']} — style : {WORLDS.get(world, world)} ({world}).\n"
+           f"Type : {'refaire la pub d’un concurrent (planche jointe)' if r['kind'] == 'multi' else 'idée de l’utilisateur'}\n"
+           f"Produit : {prod.get('title') or '?'}\nMarché : {r['market']} — langue des répliques : {r['lang'] or 'fr'}\n"
+           f"Durée de la vidéo : {r['dur']} s\n"
+           f"Idée / consignes de l'utilisateur : {r['note'] or '(aucune)'}\n")
+    content: list = [{"type": "text", "text": txt}]
+
+    def add(label, path):
+        b = _img_b64(path)
+        if b:
+            content.append({"type": "text", "text": label})
+            content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": b}})
+    if world == "ugc" and r.get("perso_id"):
+        pz = perso(r["perso_id"]) or {}
+        for i, x in enumerate(pz.get("images", [])[:3], 1):
+            add(f"Photo {i} du perso « {pz.get('name', '')} » (= @Image{i} dans Muse) :", x)
+    if r.get("src"):
+        sheet = str(Path(r["src"]).with_suffix(".jpg"))
+        if Path(sheet).is_file():
+            add("Planche (1 image par seconde) de la vidéo " + ("de référence à copier (= @Video1) :" if world == "ugc" else "jointe :"), sheet)
+        elif Path(r["src"]).suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
+            add("Image d'inspiration jointe :", r["src"])
+    for i, x in enumerate(json.loads(r.get("pimgs") or "[]")[:3], 1):
+        add(f"Photo du produit {i} :", x)
+    return content
+
+
+async def write_script(cid: int, extra: str = "") -> None:
+    """Claude écrit le script d'une demande en suivant le skill du style, puis le Studio le relit."""
+    from starlette.concurrency import run_in_threadpool
+    key = claude_key()
+    if not key or cid in _WRITING:
+        return
+    _WRITING.add(cid)
+    try:
+        r = get(cid)
+        if not r or r["status"] in ("en_cours", "prete"):
+            return
+        world = r["world"]
+        skill = skill_text(world) or ("Méthode : " + (UGC_METHODE if world == "ugc" else CREA_METHODE))
+        if world == "ugc":
+            fmt = ("Écris le prompt Muse 2 final, COURT (6 à 10 lignes, en anglais), qui référence @Image1… pour le perso, "
+                   "la ou les dernières images pour le produit, et @Video1 pour les gestes, le timing et le son.")
+        else:
+            fmt = ("Écris le prompt Seedance 2.5 final et complet (mise en scène en anglais, répliques dans la langue du marché entre « »), "
+                   "avec la description anglaise précise du produit d'après sa photo à la place de {{PRODUIT}} et la marque à la place de {{MARQUE}}.")
+        system = ("Tu es le scénariste des pubs vidéo IA de la marque. Tu suis le skill ci-dessous à la lettre (recette, modèles, "
+                  "mots testés, règles absolues). Ignore ses commandes et scripts Python : le Studio s'occupe de générer. "
+                  "Ne jamais inventer de chiffre, d'avis, de promo ou d'effet du produit ; zéro logo ; jamais le visage d'une vraie "
+                  "personne d'une vidéo de référence. " + fmt +
+                  " Réponds UNIQUEMENT avec le script entre <script> et </script>.\n\n===== SKILL =====\n" + skill)
+        content = await run_in_threadpool(_brief, r)
+        if extra:
+            content.append({"type": "text", "text": "Retouche demandée par l'utilisateur : " + extra[:1500]})
+        out = await _claude(key, system, content)
+        import re
+        m = re.search(r"<script>(.*?)</script>", out, flags=re.S)
+        script = (m.group(1) if m else out).strip()
+        avis = [] if world == "ugc" else check_script(script, r["lang"] or "")
+        if avis:
+            content.append({"type": "text", "text": "Ton script :\n" + script + "\n\nLa relecture signale : " + " ; ".join(avis) +
+                            ". Corrige ces points et renvoie le script complet entre <script> et </script>."})
+            out = await _claude(key, system, content)
+            m = re.search(r"<script>(.*?)</script>", out, flags=re.S)
+            script = (m.group(1) if m else out).strip() or script
+        set_script(cid, script)
+        core.log("crea_script_auto", {"id": cid, "world": world})
+    except Exception as e:  # noqa: BLE001
+        _set(cid, error="Claude n'a pas pu écrire le script : " + str(e)[:250])
+    finally:
+        _WRITING.discard(cid)
+
+
+def write_later(ids: list[int]) -> None:
+    if not claude_key():
+        return
+    loop = asyncio.get_running_loop()
+    for i in ids:
+        loop.create_task(write_script(i))
