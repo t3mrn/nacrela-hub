@@ -1069,7 +1069,7 @@ const CR_WORLDS = [
   ["grille", "Monde bleu quadrillé", "3D dans un monde bleu quadrillé", "#6FB6E8", "#2C64B5", "M12 20h32M12 28h32M12 36h32M20 12v32M28 12v32M36 12v32"]
 ];
 const CR_NEON = [["#FF9A5C", "#FF4FA0"], ["#FFB86B", "#FF7A45"], ["#FFD54A", "#FF8A3D"], ["#5CFF9A", "#22C1C3"], ["#7AA8FF", "#B06BFF"], ["#4FE3FF", "#3D7BFF"], ["#C77DFF", "#FF5FD2"], ["#5C8DFF", "#A64DFF"], ["#FF5FA8", "#FF9CDA"], ["#E9E2D0", "#9F8BFF"], ["#7CFFB2", "#4FD1FF"], ["#4FB8FF", "#2F6BFF"]];
-const CR_READY = new Set(["cartoon"]); /* univers branchés de bout en bout (script Claude + génération Kie) */
+const CR_READY = new Set(["cartoon", "ugc"]); /* univers branchés de bout en bout (script Claude + génération Kie) */
 const CR_SEC = 30, CR_PER_S = 28; /* Seedance 2.5 sur Kie : 28 crédits/s en 480p, 30 s par vidéo */
 function crState() {
   if (!S.cr || S.cr.shop !== S.shop.id) S.cr = { shop: S.shop.id, tab: S.cr?.tab || "iter", step: 1, lang: "de", fmt: "9:16", market: "Allemagne", product: "", files: [], worlds: new Set(["cartoon"]), custom: "", note: "", products: null, perr: "" };
@@ -1094,11 +1094,12 @@ function crTab(t) { const c = crState(); if ((location.hash || "").slice(1) === 
 function crSet(k, v) { const c = crState(); c[k] = v; if (k === "market") c.lang = (CR_LANGS.find(x => x[1] === CR_MARKET_LANG[v]) || ["de"])[0]; drawCreatives(); }
 function crWorld(id) {
   const c = crState(), on = !c.worlds.has(id); on ? c.worlds.add(id) : c.worlds.delete(id);
+  if (id === "ugc" && c.tab !== "multi") return drawCreatives();
   const b = document.querySelector(`.cr-world[data-w="${id}"]`), bar = document.querySelector(".cr-bar");
   if (!b || !bar) return drawCreatives();
   b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
   const t = b.querySelector(".cr-tick"); if (on && !t) b.querySelector(".cr-art").insertAdjacentHTML("afterend", `<span class="cr-tick">${ic("check")}</span>`); else if (!on && t) t.remove();
-  const n = c.worlds.size; bar.querySelector(".muted").innerHTML = c.tab === "multi" ? `<b>${n}</b> univers · <b>${n}</b> pub${n > 1 ? "s" : ""} à tester` : `<b>${n}</b> style${n > 1 ? "s" : ""} · ${crCost(Math.max(n, 1))}`; bar.querySelector(".cr-go").disabled = !n;
+  const n = c.worlds.size; bar.querySelector(".muted").innerHTML = c.tab === "multi" ? `<b>${n}</b> univers · <b>${n}</b> pub${n > 1 ? "s" : ""} à tester` : `<b>${n}</b> style${n > 1 ? "s" : ""} · ${crCostW([...c.worlds])}`; bar.querySelector(".cr-go").disabled = !n;
 }
 function crFiles(list) {
   const c = crState(); const img = c.tab !== "multi", ok = [...list].filter(f => /^video\//.test(f.type) || /\.(mp4|mov|webm)$/i.test(f.name) || (img && /^image\/(jpeg|png|webp)$/.test(f.type)));
@@ -1117,7 +1118,9 @@ async function crLaunch() {
   const multi = c.tab === "multi";
   if (multi && !c.files.length) return toast("Ajoute d’abord la pub de départ", true);
   if (!multi && (c.idea || "").trim().length < 10) return toast("Décris ton idée en quelques mots", true);
-  const worlds = [...c.worlds].filter(w => CR_READY.has(w));
+  const worlds = [...c.worlds].filter(w => crReady(w));
+  if (worlds.includes("ugc") && !c.perso) return toast("UGC : choisis ou ajoute ton perso", true);
+  if (worlds.includes("ugc") && !(c.files[0] && /^video\//.test(c.files[0].type || "video/"))) return toast("UGC : ajoute la vidéo de référence à copier", true);
   if (!worlds.length) return toast("Choisis au moins un univers", true);
   const p = (c.products || []).find(x => x.id === c.product) || (c.products || [])[0] || { title: c.product };
   const btn = document.querySelector(".cr-launch, .cr-main .cr-go"); if (btn) btn.disabled = true;
@@ -1127,7 +1130,7 @@ async function crLaunch() {
       const fd = new FormData();
       if (f) fd.append("file", f, f.name); fd.append("kind", multi ? "multi" : "idee"); if (!multi) fd.append("idea", c.idea.trim()); fd.append("worlds", JSON.stringify(worlds));
       fd.append("product", JSON.stringify({ id: p.id || "", title: p.title || "", image: p.image || "" }));
-      fd.append("market", c.market); fd.append("lang", c.lang); fd.append("note", c.note || "");
+      fd.append("market", c.market); fd.append("lang", c.lang); fd.append("note", c.note || ""); if (c.perso) fd.append("perso_id", c.perso);
       await crUpload(`/api/shops/${S.shop.id}/creas/new`, fd, pc => { if (f) toast(`Envoi de ${f.name}… ${pc} %`); });
       n += worlds.length;
     }
@@ -1170,6 +1173,7 @@ function crDropzone(multi) {
       <span class="muted">${multi ? "Une vidéo · MP4, MOV ou WebM" : "Des pubs d’autres marques qui marchent · 10 max · MP4, MOV ou WebM"}</span>
     </label>${list}`;
 }
+function crCostW(worlds) { const n = worlds.length; let tot = 0; worlds.forEach(w => tot += w === "ugc" ? 6 * 13 : CR_SEC * CR_PER_S); return `${n} vidéo${n > 1 ? "s" : ""} · environ <b>${tot} crédits Kie</b>${worlds.includes("ugc") ? " (UGC : 13 s max, calé sur la référence)" : ""}`; }
 function crCost(n) { return `${n} vidéo${n > 1 ? "s" : ""} écrite${n > 1 ? "s" : ""} puis tournée${n > 1 ? "s" : ""} · environ <b>${n * CR_SEC * CR_PER_S} crédits Kie</b> (${CR_SEC} s chacune)`; }
 function drawCreatives() {
   const c = crState();
@@ -1191,14 +1195,15 @@ function crSettings(multi, noNote) {
     <textarea id="crNote" class="cr-field" rows="3" placeholder="${multi ? "Elles passent avant tout, dans chaque univers : une durée, un ton, une scène à garder…" : "Facultatif : un angle, un persona, une offre, ce qu’on doit voir…"}">${esc(c.note)}</textarea>
     <p class="cr-hint">Elles passent avant tout le reste.</p>`}`;
 }
+function crReady(w) { return CR_READY.has(w) && !(w === "ugc" && crState().tab === "multi"); } /* UGC = vidéo de référence à copier : pas avec la pub d'un concurrent */
 function crWorldGrid() {
   const c = crState();
-  return `<div class="cr-worlds">${[...CR_WORLDS].sort((a, b) => CR_READY.has(b[0]) - CR_READY.has(a[0])).map(([id, name, desc, c1, c2, d], wi) => !CR_READY.has(id) ? `<div class="cr-world off" aria-disabled="true" title="Pas encore disponible">
+  return `<div class="cr-worlds">${[...CR_WORLDS].sort((a, b) => crReady(b[0]) - crReady(a[0])).map(([id, name, desc, c1, c2, d], wi) => !crReady(id) ? `<div class="cr-world off" aria-disabled="true" title="Pas encore disponible">
         <span class="cr-art" style="background:linear-gradient(150deg,${c1},${c2})"><svg viewBox="0 0 56 56"><path d="${d}"/></svg></span><span class="cr-soon">Bientôt</span>
         <span class="cr-wt"><b>${name}</b><small>${desc}</small></span></div>` : `<button type="button" class="cr-world ${c.worlds.has(id) ? "on" : ""}" style="--g1:${CR_NEON[wi % CR_NEON.length][0]};--g2:${CR_NEON[wi % CR_NEON.length][1]}" data-w="${id}" aria-pressed="${c.worlds.has(id)}" onclick="crKeep();crWorld('${id}')">
         <span class="cr-art" style="background:linear-gradient(150deg,${c1},${c2})"><svg viewBox="0 0 56 56"><path d="${d}"/></svg></span>${c.worlds.has(id) ? `<span class="cr-tick">${ic("check")}</span>` : ""}
         <span class="cr-wt"><b>${name}</b><small>${desc}</small></span></button>`).join("")}
-      <div class="cr-world cr-own off" aria-disabled="true"><span class="cr-soon">Bientôt</span><b>Ton univers</b><label class="cr-hint" for="crCustom">En tes mots</label><textarea id="crCustom" class="cr-field" rows="4" disabled placeholder="Une pub en ASMR, un faux JT, un film de casse…"></textarea></div>
+${c.tab === "multi" ? `<div class="cr-world cr-own off" aria-disabled="true"><span class="cr-soon">Bientôt</span><b>Ton univers</b><label class="cr-hint" for="crCustom">En tes mots</label><textarea id="crCustom" class="cr-field" rows="4" disabled placeholder="Une pub en ASMR, un faux JT, un film de casse…"></textarea></div>` : ""}
     </div>`;
 }
 function crLang(v) { crSet("lang", v); }
@@ -1212,9 +1217,10 @@ function crIter() {
     <textarea id="crIdea" class="cr-field cr-ideabox" rows="6" placeholder="Ex. : une fille se fait juger par sa belle-mère parce que ses ongles sont abîmés, elle sort le stylo, 5 minutes plus tard tout le monde veut le même. Ton drôle, à la fin elle dit la marque.">${esc(c.idea || "")}</textarea>
     <span class="cr-lbl">Le style</span>
     ${crWorldGrid()}
+    ${c.worlds.has("ugc") ? `<div class="cr-ugc"><span class="cr-lbl">Ton perso <span class="muted">(UGC : 1 à 3 photos de ton avatar)</span></span><div id="crPersos" class="cr-persos">Chargement…</div></div>` : ""}
     <div class="cr-ideaset">${crSettings(false, true)}
-      <span class="cr-lbl">Une inspiration ? <span class="muted">(facultatif : photo ou vidéo)</span></span>${crDropzone(false)}</div>
-    <div class="cr-bar"><span class="muted"><b>${n}</b> style${n > 1 ? "s" : ""} · ${crCost(Math.max(n, 1))}</span>
+      <span class="cr-lbl">${c.worlds.has("ugc") ? `Vidéo de référence <span class="muted">(UGC : gestes, timing et son à copier · 13 s max)</span>` : `Une inspiration ? <span class="muted">(facultatif : photo ou vidéo)</span>`}</span>${crDropzone(false)}</div>
+    <div class="cr-bar"><span class="muted"><b>${n}</b> style${n > 1 ? "s" : ""} · ${crCostW([...c.worlds].filter(w => CR_READY.has(w)))}</span>
       <button class="btn primary cr-go" ${n ? "" : "disabled"} onclick="crLaunch()">${ic("sparkle")} Créer ma créa</button></div>
   </section>
   <div class="cr-sec"><h2>Tes créas</h2><button class="btn ghost sm" onclick="crTab('mine')">Tout voir</button></div><div id="crList" data-limit="3">${crEmpty()}</div>`;
@@ -1233,7 +1239,7 @@ function crMulti1() {
 }
 function crMulti2() {
   const c = crState(), f = c.files[0];
-  [...c.worlds].forEach(w => { if (!CR_READY.has(w)) c.worlds.delete(w); }); c.custom = "";
+  [...c.worlds].forEach(w => { if (!crReady(w)) c.worlds.delete(w); }); c.custom = "";
   const n = c.worlds.size + (c.custom.trim() ? 1 : 0);
   return `<section class="cr-multi">${crSteps(2)}
     <div class="cr-row"><div><h2 class="cr-big">Choisis les <em>univers</em></h2><p class="muted cr-lead">Chaque univers choisi donne une nouvelle pub à tester.</p></div>
@@ -1293,16 +1299,34 @@ function crCard(x, kie, open) {
   if (x.status === "script_pret" || x.status === "echec") body = `${x.status === "echec" ? `<p class="crl-err">${esc(x.error || "La génération a échoué.")}</p>` : ""}
       <details class="crl-script" data-id="${x.id}" ${open ? "open" : ""}><summary>Voir et modifier le script</summary><textarea class="cr-field" id="crs${x.id}" rows="10">${esc(x.script || "")}</textarea>
         <button class="btn sm" onclick="crSaveScript(${x.id})">Enregistrer le script</button></details>
-      <div class="crl-go"><span class="muted">${x.dur || 30} s · 480p · <b>${cost} crédits Kie</b>${kie ? "" : " · ajoute ta clé Kie dans Réglages"}</span>
+      <div class="crl-go"><span class="muted">${x.dur || 30} s · ${esc(x.res || "480p")} · <b>${cost} crédits Kie</b>${kie ? "" : " · ajoute ta clé Kie dans Réglages"}</span>
         <button class="btn primary" ${x.script && kie ? "" : "disabled"} onclick="crGenerate(${x.id},${cost})">${ic("sparkle")} ${x.status === "echec" ? "Relancer" : "Valider et générer"}</button></div>`;
   if (x.status === "en_cours") body = `<div class="crl-run"><i></i><span>Kie tourne la vidéo… 5 à 15 minutes. Tu peux fermer la page.</span></div>`;
   if (x.status === "prete") body = `<div class="row crl-acts"><a class="btn sm" href="/api/creas/${x.id}/video?dl=1">Télécharger</a><button class="btn sm primary" onclick="crToDrive(${x.id})">Envoyer dans la Bibliothèque</button></div>`;
   return `<article class="crl-card">${media}<div class="crl-b">
       <div class="crl-top"><span class="crl-chip ${cls}">${lab}</span><span class="crl-w">${esc(x.world_name)}</span>${x.status !== "en_cours" ? `<button class="crl-del" aria-label="Supprimer" onclick="crDel(${x.id})">${ic("trash")}</button>` : ""}</div>
-      <b class="crl-t">${esc(x.product?.title || "Produit")} · ${esc(x.market || "")}</b>
+      <b class="crl-t">${esc(x.product?.title || "Produit")} · ${esc(x.market || "")}${x.perso_name ? ` · ${esc(x.perso_name)}` : ""}</b>
       <small class="muted">${x.kind === "multi" ? `D’après « ${esc(x.src_name || "pub")} »` : "Ton idée"} · ${fmtDate(x.ts)}</small>
       ${x.note ? `<small class="crl-note">« ${esc(x.note)} »</small>` : ""}${body}</div></article>`;
 }
+async function crPersos() {
+  const box = $("#crPersos"); if (!box) return;
+  let d; try { d = await rawApi("/api/persos"); } catch (e) { box.textContent = e.message; return; }
+  if (!document.body.contains(box)) return;
+  const c = crState();
+  if (c.perso && !d.persos.some(p => p.id === c.perso)) c.perso = 0;
+  if (!c.perso && d.persos.length) c.perso = d.persos[0].id;
+  box.innerHTML = d.persos.map(p => `<button type="button" class="cr-perso ${p.id === c.perso ? "on" : ""}" aria-pressed="${p.id === c.perso}" onclick="crState().perso=${p.id};crPersos()">
+      <img src="/api/persos/${p.id}/img/0" alt=""><span>${esc(p.name)}</span><i role="button" aria-label="Supprimer ${esc(p.name)}" onclick="event.stopPropagation();crPersoDel(${p.id})">×</i></button>`).join("") +
+    `<label class="cr-perso add"><span class="cr-up"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span>Ajouter un perso</span><input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onchange="crPersoAdd(this)"></label>`;
+}
+async function crPersoAdd(inp) {
+  const files = [...inp.files].slice(0, 3); if (!files.length) return;
+  const name = (prompt("Nom du perso ?", "Mon avatar") || "Perso").slice(0, 40);
+  const fd = new FormData(); files.forEach(f => fd.append("files", f, f.name)); fd.append("name", name);
+  try { const r = await crUpload("/api/persos", fd, () => {}); crState().perso = r.id; toast(`Perso « ${r.name} » ajouté ✓`); crPersos(); } catch (e) { toast(e.message, true); }
+}
+async function crPersoDel(id) { if (!confirm("Supprimer ce perso ?")) return; try { await api("/api/persos", { method: "POST", json: { remove: id } }); if (crState().perso === id) crState().perso = 0; crPersos(); } catch (e) { toast(e.message, true); } }
 async function crSaveScript(id) { try { await api(`/api/creas/${id}/script`, { method: "POST", json: { script: $("#crs" + id).value } }); toast("Script enregistré ✓"); crLoad(); } catch (e) { toast(e.message, true); } }
 async function crGenerate(id, cost) {
   if (!confirm(`Lancer la génération ? Ça dépense environ ${cost} crédits Kie.`)) return;
@@ -1415,6 +1439,7 @@ function gxRing(t) {
     if (c.tab === "multi") { if (changed && GX.key && GX.key.startsWith("multi")) gxWarp(); gxStart(); } else gxStop();
     _draw();
     if (document.getElementById("crList")) crLoad();
+    if (document.getElementById("crPersos")) crPersos();
     const sec = document.querySelector(".cr-multi");
     if (sec) {
       if (changed) sec.classList.add("enter");

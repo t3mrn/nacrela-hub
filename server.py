@@ -171,6 +171,18 @@ CREA_METHODE = (
     "produit fait vraiment. Ne jamais reprendre les images, la voix ou le logo du concurrent : seulement la mécanique.")
 
 
+UGC_METHODE = (
+    "UGC Muse 2 (muse/video-2-0) : le prompt doit rester COURT (6 à 10 lignes) : trop de détails abîment la vidéo. "
+    "Muse reçoit les photos du perso (@Image1, @Image2…), la photo du produit en dernière image, et la vidéo de référence "
+    "@Video1 (gestes, timing, son). Structure : 1) « MOST IMPORTANT: the woman is EXACTLY the person of @Image1 and @Image2, "
+    "same face from first to last frame. The person in @Video1 is a different person: copy ONLY her movements, NEVER her face. » "
+    "2) « She copies @Video1: same moves, same timing, same mouth movements, perfectly lip-synced to the sound of @Video1. » "
+    "3) l'histoire voulue en une ou deux phrases simples, avec le produit de la dernière image tenu ou montré (exactement "
+    "le même, sans logo inventé). 4) « Natural proportions, head NOT oversized. Raw iPhone footage, not cinematic. Keep exactly "
+    "the sound of @Video1, no added voice, no text, no subtitles. » Ne jamais utiliser le visage d'une vraie personne sans son "
+    "accord ; logos de marques et sons sous droits = organique seulement.")
+
+
 @mcp.tool()
 def creas_a_scripter(shop_id: int = 0, limit: int = 3) -> list:
     """Demandes de créatives faites dans le Studio qui attendent leur script.
@@ -187,13 +199,20 @@ def creas_a_scripter(shop_id: int = 0, limit: int = 3) -> list:
                              "Seedance complet avec {{PRODUIT}} déjà remplacé par une description anglaise précise du produit "
                              "(d'après son titre et sa photo) et {{MARQUE}} par la marque. Montre le script et le coût à "
                              "l'utilisateur, puis enregistre-le avec crea_ecrire_script.",
-                  "skills": {w: (t or "Pas de skill envoyé pour ce style : " + CREA_METHODE) for w, t in skills.items()}}]
+                  "skills": {w: (t or ("Pas de skill envoyé pour ce style. Méthode : " + (UGC_METHODE if w == "ugc" else CREA_METHODE)))
+                             for w, t in skills.items()}}]
     for r in rows:
         full = crea.get(r["id"])
         sheet = full and full["src"] and os.path.splitext(full["src"])[0] + ".jpg"
         if Image and sheet and os.path.isfile(sheet):
-            out.append(f"Planche de la pub de départ de la demande {r['id']} :")
+            out.append(f"Planche (1 image/s) de la vidéo de la demande {r['id']} :")
             out.append(Image(path=sheet))
+        if Image and r["world"] == "ugc" and full.get("perso_id"):
+            pz = crea.perso(full["perso_id"])
+            for i, x in enumerate((pz or {}).get("images", [])[:2], 1):
+                if os.path.isfile(x):
+                    out.append(f"Perso « {pz['name']} », photo {i} (@Image{i}) :")
+                    out.append(Image(path=x))
     return out
 
 

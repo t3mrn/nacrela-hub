@@ -28,6 +28,18 @@ with core.db() as c:
               "res text, dur int, cost int, task_id text, video text, error text, updated text)")
 
 
+    cols = {r[1] for r in c.execute("pragma table_info(creas)")}
+    if "perso_id" not in cols:
+        c.execute("alter table creas add column perso_id int")
+    c.execute("create table if not exists persos(id integer primary key, ts text, who text, name text, images text)")
+
+PERSOS = core.DATA / "persos"
+PERSOS.mkdir(parents=True, exist_ok=True)
+MUSE = "muse/video-2-0"
+MUSE_RATE = 6  # crédits/s en 720p (relevé déc. 2026)
+MUSE_MAX = 13  # secondes max par génération avec vidéo de référence
+
+
 def kie_key() -> str:
     try:
         return KIE_FILE.read_text().strip()
@@ -35,8 +47,57 @@ def kie_key() -> str:
         return ""
 
 
-def cost(res: str, dur: int) -> int:
+def cost(res: str, dur: int, world: str = "") -> int:
+    if world == "ugc":
+        return MUSE_RATE * int(dur)
     return RATE.get(res, 28) * int(dur)
+
+
+# ---------------- Persos (avatars UGC) ----------------
+def persos() -> list[dict]:
+    with core.db() as c:
+        rows = c.execute("select id, ts, who, name, images from persos order by id desc").fetchall()
+    return [{"id": r["id"], "name": r["name"], "n": len(json.loads(r["images"] or "[]"))} for r in rows]
+
+
+def perso(pid: int) -> dict | None:
+    with core.db() as c:
+        r = c.execute("select * from persos where id=?", (pid,)).fetchone()
+    if not r:
+        return None
+    d = dict(r); d["images"] = json.loads(d["images"] or "[]")
+    return d
+
+
+def add_perso(name: str, files: list[Path]) -> dict:
+    with core.db() as c:
+        cur = c.execute("insert into persos(ts, who, name, images) values(?,?,?,?)", (core.now(), core.WHO.get(), name[:40] or "Perso", "[]"))
+        pid = cur.lastrowid
+    paths = []
+    for i, f in enumerate(files[:3]):
+        dest = PERSOS / f"p{pid}_{i}{f.suffix.lower()}"
+        f.replace(dest)
+        paths.append(str(dest))
+    with core.db() as c:
+        c.execute("update persos set images=? where id=?", (json.dumps(paths), pid))
+    return {"id": pid, "name": name, "n": len(paths)}
+
+
+def del_perso(pid: int) -> None:
+    p = perso(pid)
+    if not p:
+        return
+    for x in p["images"]:
+        Path(x).unlink(missing_ok=True)
+    with core.db() as c:
+        c.execute("delete from persos where id=?", (pid,))
+
+
+def duration(path: Path) -> float:
+    import re
+    r = subprocess.run([ffmpeg(), "-i", str(path)], capture_output=True, text=True, timeout=60)
+    m = re.search(r"Duration: (\d+):(\d+):([\d.]+)", r.stderr)
+    return int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3]) if m else 0.0
 
 
 def _row(r) -> dict:
@@ -45,6 +106,9 @@ def _row(r) -> dict:
     d["has_src"] = bool(d.pop("src", None))
     d["has_video"] = bool(d.pop("video", None))
     d["world_name"] = WORLDS.get(d["world"], d["world"])
+    if d.get("perso_id"):
+        pz = perso(d["perso_id"])
+        d["perso_name"] = pz["name"] if pz else ""
     return d
 
 
@@ -85,14 +149,17 @@ def make_sheet(src: Path) -> None:
 
 
 def create_requests(shop_id: int, kind: str, worlds: list[str], product: dict, market: str, lang: str, note: str,
-                    src: Path | None, src_name: str) -> list[int]:
+                    src: Path | None, src_name: str, perso_id: int | None = None) -> list[int]:
     ids = []
+    ref = min(MUSE_MAX, int(duration(src))) if src and src.suffix in (".mp4", ".mov", ".webm", ".m4v") else 0
     with core.db() as c:
         for w in worlds:
-            cur = c.execute("insert into creas(ts, who, shop_id, kind, world, product, market, lang, note, src, src_name, status, res, dur, cost, updated) "
-                            "values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            res, dur = ("720p", max(5, ref or MUSE_MAX)) if w == "ugc" else ("480p", 30)
+            cur = c.execute("insert into creas(ts, who, shop_id, kind, world, product, market, lang, note, src, src_name, status, res, dur, cost, updated, perso_id) "
+                            "values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                             (core.now(), core.WHO.get(), shop_id, kind, w, json.dumps(product, ensure_ascii=False), market, lang,
-                             note[:4000], str(src) if src else "", (src_name or "")[:200], "attente_script", "480p", 30, cost("480p", 30), core.now()))
+                             note[:4000], str(src) if src else "", (src_name or "")[:200], "attente_script", res, dur, cost(res, dur, w), core.now(),
+                             perso_id if w == "ugc" else None))
             ids.append(cur.lastrowid)
     return ids
 
@@ -104,12 +171,15 @@ def set_script(cid: int, script: str, dur: int | None = None, brand: str = "") -
     if r["status"] in ("en_cours",):
         raise ValueError("La vidéo est déjà en cours de génération")
     script = script.strip()
-    if len(script) < 40:
+    if len(script) < 30:
         raise ValueError("Script trop court")
-    d = max(5, min(int(dur or r["dur"] or 30), 30))
-    _set(cid, script=script[:12000], status="script_pret", dur=d, cost=cost(r["res"] or "480p", d), error=None)
+    if r["world"] == "ugc":
+        d = r["dur"] or MUSE_MAX  # calé sur la vidéo de référence
+    else:
+        d = max(5, min(int(dur or r["dur"] or 30), 30))
+    _set(cid, script=script[:12000], status="script_pret", dur=d, cost=cost(r["res"] or "480p", d, r["world"]), error=None)
     out = _row({**get(cid)})
-    out["a_revoir"] = check_script(script, r["lang"] or "", brand)
+    out["a_revoir"] = [] if r["world"] == "ugc" else check_script(script, r["lang"] or "", brand)
     return out
 
 
@@ -143,24 +213,66 @@ async def start(cid: int) -> dict:
     key = kie_key()
     if not key:
         raise ValueError("Ajoute ta clé Kie dans Réglages")
-    need = cost(r["res"] or "480p", r["dur"] or 30)
+    need = cost(r["res"] or "480p", r["dur"] or 30, r["world"])
     have = await credits(key)
     if have is None:
         raise ValueError("Kie ne répond pas, réessaie dans un instant")
     if have < need:
         raise ValueError(f"Pas assez de crédits Kie : {round(have)} pour {need} nécessaires (kie.ai/billing)")
     prod = json.loads(r["product"] or "{}")
-    inp = {"prompt": r["script"], "resolution": r["res"] or "480p", "aspect_ratio": "9:16", "duration": int(r["dur"] or 30),
-           "generate_audio": True}
-    if prod.get("image", "").startswith("https://"):
-        inp["reference_image_urls"] = [prod["image"]]
-    j = await _kie("POST", "https://api.kie.ai/api/v1/jobs/createTask", key, {"model": MODEL, "input": inp})
+    if r["world"] == "ugc":
+        model, inp = MUSE, await _muse_input(r, prod, key)
+    else:
+        model = MODEL
+        inp = {"prompt": r["script"], "resolution": r["res"] or "480p", "aspect_ratio": "9:16", "duration": int(r["dur"] or 30),
+               "generate_audio": True}
+        if prod.get("image", "").startswith("https://"):
+            inp["reference_image_urls"] = [prod["image"]]
+    j = await _kie("POST", "https://api.kie.ai/api/v1/jobs/createTask", key, {"model": model, "input": inp})
     if j.get("code") != 200:
         raise ValueError("Kie a refusé : " + str(j.get("msg") or j)[:200])
     _set(cid, status="en_cours", task_id=j["data"]["taskId"], error=None)
     core.log("crea_generate", {"id": cid, "world": r["world"], "cost": need})
     watch(cid)
     return _row({**get(cid)})
+
+
+async def _upload(path: Path, key: str, folder: str) -> str:
+    async with httpx.AsyncClient(timeout=300) as h:
+        with path.open("rb") as fh:
+            r = await h.post("https://kieai.redpandaai.co/api/file-stream-upload", headers={"Authorization": "Bearer " + key},
+                             files={"file": (path.name, fh)}, data={"uploadPath": folder, "fileName": path.name})
+    try:
+        j = r.json()
+    except ValueError:
+        raise ValueError("Envoi du fichier chez Kie impossible")
+    url = (j.get("data") or {}).get("downloadUrl")
+    if not url:
+        raise ValueError("Kie a refusé le fichier : " + str(j.get("msg") or j)[:150])
+    return url
+
+
+async def _muse_input(r: dict, prod: dict, key: str) -> dict:
+    """UGC Muse 2 : avatar (1-3 photos) + vidéo de référence coupée à la durée, prompt court."""
+    from starlette.concurrency import run_in_threadpool
+    p = perso(r["perso_id"] or 0)
+    if not p or not p["images"]:
+        raise ValueError("Choisis un perso (ses photos) pour l'UGC")
+    src = Path(r["src"] or "")
+    if not src.is_file() or src.suffix not in (".mp4", ".mov", ".webm", ".m4v"):
+        raise ValueError("Il faut une vidéo de référence pour l'UGC")
+    dur = int(r["dur"] or MUSE_MAX)
+    ref = DIR / f"ref_{r['id']}.mp4"
+    await run_in_threadpool(lambda: subprocess.run(
+        [ffmpeg(), "-y", "-loglevel", "error", "-i", str(src), "-t", str(dur), "-vf", "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,fps=30",
+         "-c:v", "libx264", "-crf", "20", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(ref)], timeout=300, check=True))
+    imgs = [await _upload(Path(x), key, "studio") for x in p["images"] if Path(x).is_file()]
+    if prod.get("image", "").startswith("https://"):
+        imgs.append(prod["image"])
+    vid = await _upload(ref, key, "studio")
+    ref.unlink(missing_ok=True)
+    return {"prompt": r["script"], "reference_images": imgs[:5], "reference_videos": [vid], "ratio": "9:16",
+            "resolution": "720p", "duration": dur, "nsfw_checker": True}
 
 
 def watch(cid: int) -> None:

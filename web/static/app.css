@@ -1157,3 +1157,13 @@ body.galaxy .cr-pi .row button.btn:hover{color:#fff;background:rgba(255,255,255,
 img.cr-tv,img.cr-pv,img.cr-sv{object-fit:cover}
 .cr-idea{margin-top:-6px}
 .sk-list{display:flex;flex-direction:column;gap:8px;margin:10px 0}.sk-row{display:flex;align-items:center;gap:10px}.sk-row .muted{flex:1;font-size:13px}.sk-add{gap:8px;align-items:center}.sk-add select{height:40px;border-radius:12px;padding:0 10px;border:1px solid var(--line);background:#fff;font:inherit}
+/* UGC : choix du perso */
+.cr-ugc{margin-top:22px}
+.cr-persos{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px}
+.cr-perso{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;width:104px;padding:8px;border:2px solid transparent;border-radius:18px;background:#fff;box-shadow:var(--sh);cursor:pointer;font:600 12.5px var(--sans);color:var(--ink)}
+.cr-perso img{width:84px;height:104px;border-radius:12px;object-fit:cover;background:var(--soft)}
+.cr-perso.on{border-color:#E0428F;box-shadow:0 8px 22px rgba(224,66,143,.22)}
+.cr-perso span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cr-perso i{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-style:normal;display:grid;place-items:center;font-size:14px;opacity:0;transition:opacity .15s}
+.cr-perso:hover i{opacity:1}@media (hover:none){.cr-perso i{opacity:1}}
+.cr-perso.add{justify-content:center;min-height:142px;border:1.5px dashed #D9A7B6;background:rgba(255,255,255,.6);box-shadow:none;color:#B42A5C}

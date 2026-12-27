@@ -812,8 +812,13 @@ async def creas_new(req: Request):
     if dest and dest.suffix in _VID_EXT:
         await run_in_threadpool(crea.make_sheet, dest)
     note = idea if kind == "idee" else str(form.get("note") or "")
+    pid = int(form.get("perso_id") or 0) or None
+    if "ugc" in worlds and (not pid or not crea.perso(pid) or not dest or dest.suffix not in _VID_EXT):
+        if dest:
+            dest.unlink(missing_ok=True)
+        return JSONResponse({"error": "Pour l'UGC : choisis un perso et ajoute une vidéo de référence"}, status_code=400)
     ids = crea.create_requests(shop["id"], kind, worlds, product, str(form.get("market") or "")[:40], str(form.get("lang") or "")[:10],
-                               note, dest, name)
+                               note, dest, name, pid)
     core.log("crea_request", {"ids": ids, "worlds": worlds, "kind": kind})
     return JSONResponse({"ids": ids})
 
@@ -871,6 +876,47 @@ async def crea_to_drive(req: Request):
     res = await run_in_threadpool(core.upload_to_drive, Path(r["video"]), name, shop["folder_id"], "video/mp4")
     core.log("upload", {"shop": shop["name"], "files": [name]})
     return JSONResponse(res)
+
+
+@guard
+async def persos_api(req: Request):
+    if req.method == "GET":
+        return JSONResponse({"persos": crea.persos()})
+    if req.headers.get("content-type", "").startswith("application/json"):
+        b = await req.json()
+        if b.get("remove"):
+            crea.del_perso(int(b["remove"]))
+            core.log("perso_removed", {"id": b["remove"]})
+        return JSONResponse({"persos": crea.persos()})
+    form = await req.form(max_files=3, max_fields=4, max_part_size=4 * 1024)
+    ups = [u for u in form.getlist("files") if getattr(u, "filename", "")]
+    if not ups:
+        return JSONResponse({"error": "Ajoute 1 à 3 photos du perso"}, status_code=400)
+    tmpd = Path(tempfile.mkdtemp(dir=core.DATA))
+    files = []
+    try:
+        for i, u in enumerate(ups[:3]):
+            ext = Path(u.filename).suffix.lower()
+            if ext not in (".jpg", ".jpeg", ".png", ".webp"):
+                return JSONResponse({"error": "Photos JPG, PNG ou WebP"}, status_code=400)
+            data = await u.read(15 * 1024 * 1024 + 1)
+            if len(data) > 15 * 1024 * 1024:
+                return JSONResponse({"error": "Photo trop lourde (15 Mo max)"}, status_code=400)
+            f = tmpd / f"{i}{ext}"; f.write_bytes(data); files.append(f)
+        res = crea.add_perso(str(form.get("name") or "Perso").strip(), files)
+    finally:
+        shutil.rmtree(tmpd, ignore_errors=True)
+    core.log("perso_added", res)
+    return JSONResponse({"ok": True, **res, "persos": crea.persos()})
+
+
+@guard
+async def perso_img(req: Request):
+    p = crea.perso(int(req.path_params["pid"]))
+    n = int(req.path_params["n"])
+    if not p or n >= len(p["images"]) or Path(p["images"][n]).resolve().parent != crea.PERSOS.resolve():
+        return Response(status_code=404)
+    return FileResponse(p["images"][n], headers={"Cache-Control": "private, max-age=86400"})
 
 
 @guard
@@ -983,6 +1029,8 @@ routes = [
     Route("/api/google/client", google_client, methods=["POST"]),
     Route("/api/kie", kie, methods=["GET", "POST"]),
     Route("/api/skills", skills_api, methods=["GET", "POST"]),
+    Route("/api/persos", persos_api, methods=["GET", "POST"]),
+    Route("/api/persos/{pid:int}/img/{n:int}", perso_img),
     Route("/api/shops/{sid:int}/creas", creas_list),
     Route("/api/shops/{sid:int}/creas/new", creas_new, methods=["POST"]),
     Route("/api/creas/{cid:int}/{what:str}", crea_file),
