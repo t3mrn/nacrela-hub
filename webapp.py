@@ -873,6 +873,39 @@ async def crea_to_drive(req: Request):
     return JSONResponse(res)
 
 
+@guard
+async def skills_api(req: Request):
+    """Skills des créas : la liste (GET), l'envoi d'un zip pour un style, ou la suppression."""
+    if req.method == "GET":
+        return JSONResponse({"skills": crea.skills(), "worlds": crea.WORLDS})
+    ctype = req.headers.get("content-type", "")
+    if ctype.startswith("application/json"):
+        b = await req.json()
+        if b.get("remove"):
+            crea.remove_skill(str(b["remove"]))
+            core.log("skill_removed", {"world": b["remove"]})
+        return JSONResponse({"skills": crea.skills()})
+    form = await req.form(max_files=1, max_fields=4, max_part_size=4 * 1024)
+    up, world = form.get("file"), str(form.get("world") or "")
+    if not up or not getattr(up, "filename", "").lower().endswith(".zip"):
+        return JSONResponse({"error": "Envoie le skill en .zip"}, status_code=400)
+    tmp = Path(tempfile.mkdtemp(dir=core.DATA)) / "skill.zip"
+    data = await up.read(20 * 1024 * 1024 + 1)
+    if len(data) > 20 * 1024 * 1024:
+        return JSONResponse({"error": "Zip trop lourd (20 Mo max)"}, status_code=400)
+    tmp.write_bytes(data)
+    try:
+        res = await run_in_threadpool(crea.install_skill, world, tmp)
+    except (ValueError, OSError) as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    except Exception:  # zip abîmé
+        return JSONResponse({"error": "Zip illisible"}, status_code=400)
+    finally:
+        shutil.rmtree(tmp.parent, ignore_errors=True)
+    core.log("skill_installed", res)
+    return JSONResponse({"ok": True, **res, "skills": crea.skills()})
+
+
 class CachedStatic(StaticFiles):
     """Fichiers versionnés (?v=…) gardés un an par le navigateur, les autres 5 minutes."""
     async def get_response(self, path, scope):
@@ -949,6 +982,7 @@ routes = [
     Route("/api/my-name", set_my_name, methods=["POST"]),
     Route("/api/google/client", google_client, methods=["POST"]),
     Route("/api/kie", kie, methods=["GET", "POST"]),
+    Route("/api/skills", skills_api, methods=["GET", "POST"]),
     Route("/api/shops/{sid:int}/creas", creas_list),
     Route("/api/shops/{sid:int}/creas/new", creas_new, methods=["POST"]),
     Route("/api/creas/{cid:int}/{what:str}", crea_file),

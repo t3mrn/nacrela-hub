@@ -1156,3 +1156,4 @@ body.galaxy .cr-pi .row button.btn:hover{color:#fff;background:rgba(255,255,255,
 .crl-idea{display:grid;place-items:center;background:linear-gradient(160deg,#F3E8FF,#FCE4EC);color:#B42A5C}.crl-idea .ic{width:34px;height:34px}
 img.cr-tv,img.cr-pv,img.cr-sv{object-fit:cover}
 .cr-idea{margin-top:-6px}
+.sk-list{display:flex;flex-direction:column;gap:8px;margin:10px 0}.sk-row{display:flex;align-items:center;gap:10px}.sk-row .muted{flex:1;font-size:13px}.sk-add{gap:8px;align-items:center}.sk-add select{height:40px;border-radius:12px;padding:0 10px;border:1px solid var(--line);background:#fff;font:inherit}

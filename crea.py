@@ -97,7 +97,7 @@ def create_requests(shop_id: int, kind: str, worlds: list[str], product: dict, m
     return ids
 
 
-def set_script(cid: int, script: str, dur: int | None = None) -> dict:
+def set_script(cid: int, script: str, dur: int | None = None, brand: str = "") -> dict:
     r = get(cid)
     if not r:
         raise ValueError("Demande introuvable")
@@ -108,7 +108,9 @@ def set_script(cid: int, script: str, dur: int | None = None) -> dict:
         raise ValueError("Script trop court")
     d = max(5, min(int(dur or r["dur"] or 30), 30))
     _set(cid, script=script[:12000], status="script_pret", dur=d, cost=cost(r["res"] or "480p", d), error=None)
-    return _row({**get(cid)})
+    out = _row({**get(cid)})
+    out["a_revoir"] = check_script(script, r["lang"] or "", brand)
+    return out
 
 
 # ---------------- Kie ----------------
@@ -226,3 +228,109 @@ def delete(cid: int) -> None:
     for p in [r.get("video")] + ([r["src"], str(Path(r["src"]).with_suffix(".jpg"))] if r.get("src") and not still else []):
         if p:
             Path(p).unlink(missing_ok=True)
+
+
+# ---------------- Skills des créas (envoyés par l'utilisateur dans Réglages, jamais sur GitHub) ----------------
+SKILLS = core.DATA / "skills"
+SKILLS.mkdir(parents=True, exist_ok=True)
+_TXT = (".md", ".txt")
+
+
+def install_skill(world: str, zpath: Path) -> dict:
+    """Garde seulement les textes du skill (SKILL.md, modèles, références). Ni scripts ni clés."""
+    import shutil
+    import zipfile
+    if world not in WORLDS:
+        raise ValueError("Style inconnu")
+    dest = SKILLS / world
+    tmp = SKILLS / (world + ".new")
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir()
+    n, total = 0, 0
+    with zipfile.ZipFile(zpath) as z:
+        for i in z.infolist():
+            name = i.filename.replace("\\", "/")
+            parts = [p for p in name.split("/") if p]
+            if i.is_dir() or not parts or any(p.startswith(".") or p == ".." for p in parts) or not name.lower().endswith(_TXT):
+                continue
+            if parts[-1].upper() in ("A_LIRE_PAR_CLAUDE.MD",) or i.file_size > 300_000:
+                continue
+            total += i.file_size
+            if total > 2_000_000:
+                break
+            rel = "/".join(parts[1:] if len(parts) > 1 and any(x.filename.startswith(parts[0] + "/SKILL.md") for x in z.infolist()) else parts)
+            out = (tmp / rel).resolve()
+            if not str(out).startswith(str(tmp.resolve())):
+                continue
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(z.read(i))
+            n += 1
+    if not (tmp / "SKILL.md").exists():
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise ValueError("Pas de SKILL.md dans le zip")
+    shutil.rmtree(dest, ignore_errors=True)
+    tmp.rename(dest)
+    return {"world": world, "files": n}
+
+
+def skills() -> dict:
+    out = {}
+    for d in SKILLS.iterdir():
+        if d.is_dir() and (d / "SKILL.md").exists() and d.name in WORLDS:
+            head = (d / "SKILL.md").read_text(errors="replace")[:600]
+            name = next((l.split(":", 1)[1].strip() for l in head.splitlines() if l.startswith("name:")), d.name)
+            out[d.name] = {"name": name, "files": sum(1 for _ in d.rglob("*") if _.is_file())}
+    return out
+
+
+def remove_skill(world: str) -> None:
+    import shutil
+    if world in WORLDS:
+        shutil.rmtree(SKILLS / world, ignore_errors=True)
+
+
+def skill_text(world: str, limit: int = 60000) -> str:
+    d = SKILLS / world
+    if not (d / "SKILL.md").exists():
+        return ""
+    files = [d / "SKILL.md"] + sorted(p for p in d.rglob("*") if p.is_file() and p.name != "SKILL.md")
+    txt = "\n\n".join(f"===== {p.relative_to(d)} =====\n{p.read_text(errors='replace')}" for p in files)
+    return txt[:limit]
+
+
+RISQUE = set("rate commander foire genant gacher trempe trempee poubelle offert offerte pub ordi taf pleuvoir mise motif "
+             "etiquette habillee tendance moquer pleurer tort cadre vues photographes".split())
+
+
+def _norm(s: str) -> list[str]:
+    import re
+    import unicodedata
+    s = unicodedata.normalize("NFD", s.lower())
+    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
+    return re.sub(r"[^a-z0-9 ]", " ", s).split()
+
+
+def check_script(script: str, lang: str, brand: str = "") -> list[str]:
+    """Relecture gratuite (règles du skill cartoon) : renvoie les points à revoir, sans bloquer."""
+    import re
+    avis = []
+    lignes = [m.strip() for m in re.findall(r"«\s*(.+?)\s*»", script, flags=re.S)]
+    if not lignes:
+        avis.append("aucune réplique entre « » (normal seulement pour une vidéo sans paroles)")
+    for l in lignes:
+        if re.search(r"\d|%|€", l):
+            avis.append(f"chiffre ou prix à l'oral : « {l} »")
+        if len(l.split()) > 12:
+            avis.append(f"réplique longue ({len(l.split())} mots) : « {l} »")
+        if lang == "fr" and (m := RISQUE & set(_norm(l))):
+            avis.append(f"mot souvent déformé ({', '.join(sorted(m))}) : « {l} »")
+    b = brand.strip().lower()
+    if b and lignes:
+        n = sum(l.lower().count(b) for l in lignes)
+        if n != 1:
+            avis.append(f"la marque est dite {n} fois (il en faut une, à la fin)")
+        elif b not in lignes[-1].lower():
+            avis.append("la marque n'est pas dans la dernière réplique")
+    if "no brand logo" not in script.lower():
+        avis.append("la consigne « NO brand logos » manque")
+    return avis

@@ -831,6 +831,7 @@ async function viewSettings() {
         <label for="shSec">Secret</label><input id="shSec" type="password" autocomplete="off">
         <button class="btn primary" id="shGo" style="margin-top:10px">Connecter</button>`}
     </div>
+    <div class="card" id="skCard"><div class="card-h"><span class="circle">${ic("sparkle")}</span><h2>Skills des créas</h2></div><p class="muted">Chargement…</p></div>
     <div class="card" id="kieCard"><div class="card-h"><span class="circle">${ic("sparkle")}</span><h2>Kie AI · génération des créas</h2></div><p class="muted">Chargement…</p></div>
     <div class="card"><div class="card-h"><span class="circle">${ic("edit")}</span><h2>Mon prénom</h2></div><p class="muted">Affiché dans les notifications, le journal et sous les créas que tu ajoutes.</p>
       <div class="row"><input id="mn" value="${esc(WHO_NAME(m.who))}" maxlength="30" style="flex:1;min-width:0"><button class="btn primary" id="mnGo">Enregistrer</button></div></div>
@@ -841,7 +842,7 @@ async function viewSettings() {
       <label>Ton lien perso (secret, ne le partage pas)</label>
       <div class="row"><input id="mcpU" type="password" readonly value="${esc(m.mcp_personal || "")}" style="flex:1;min-width:0"><button class="btn" id="mcpShow">Voir</button><button class="btn primary" id="mcpCp">Copier</button></div></div>
     <div class="card"><div class="card-h"><span class="circle">${ic("chart")}</span><h2>Journal</h2></div><div id="jr" class="tiny muted">Chargement…</div></div></div></div>`);
-  kieCard();
+  kieCard(); skCard();
   $("#mcpShow").onclick = () => { const i = $("#mcpU"); i.type = i.type === "password" ? "text" : "password"; };
   $("#mcpCp").onclick = async () => { const i = $("#mcpU"); try { await navigator.clipboard.writeText(i.value); toast("Lien copié ✓"); } catch (e) { i.type = "text"; i.select(); toast("Sélectionné : fais Ctrl+C"); } };
   if ($("#shGo")) $("#shGo").onclick = async () => { const b = $("#shGo"); b.disabled = true; try { const r = await api(`/api/shops/${S.shop.id}/shopify`, { method: "POST", json: { domain: $("#shDom").value, client_id: $("#shId").value, client_secret: $("#shSec").value } }); toast(`${r.name} connectée ✓`); viewSettings(); } catch (e) { toast(e.message, true); b.disabled = false; } };
@@ -849,9 +850,26 @@ async function viewSettings() {
   $("#mnGo").onclick = async () => { try { const r = await api("/api/my-name", { method: "POST", json: { name: $("#mn").value } }); S.me.names = r.names; S.whoName = WHO_NAME(S.me.who); toast("Prénom enregistré ✓"); } catch (e) { toast(e.message, true); } };
   $("#mcGo").onclick = async () => { try { await api("/api/my-code", { method: "POST", json: { code: $("#mc").value } }); toast("Code enregistré ✓"); $("#mc").value = ""; } catch (e) { toast(e.message, true); } };
   $("#gSave").onclick = async () => { try { await api("/api/google/client", { method: "POST", json: { client_id: $("#gid").value, client_secret: $("#gsec").value } }); toast("Enregistré"); viewSettings(); } catch (e) { toast(e.message, true); } };
-  try { const j = await api("/api/journal"); const AF = { login: "connexion", login_fail: "connexion refusée", upload: "import de créa", publish: "publication", scheduled_cancel: "publication annulée", google_connected: "Google connecté", google_client_set: "accès Google configuré", shopify_connected: "Shopify connecté", invoice_paid: "facture réglée", invoice_unpaid: "facture remise à régler", invoice_added: "facture ajoutée", shopify_disconnected: "Shopify déconnecté", code_changed: "code d'accès changé", create_shop: "boutique ajoutée", drive_rename: "créa renommée", drive_delete: "créa supprimée", drive_move: "créa déplacée", drive_create_folder: "dossier créé", kie_set: "clé Kie enregistrée", kie_removed: "clé Kie retirée", shop_folder: "dossier de boutique créé", web_error: "erreur" };
+  try { const j = await api("/api/journal"); const AF = { login: "connexion", login_fail: "connexion refusée", upload: "import de créa", publish: "publication", scheduled_cancel: "publication annulée", google_connected: "Google connecté", google_client_set: "accès Google configuré", shopify_connected: "Shopify connecté", invoice_paid: "facture réglée", invoice_unpaid: "facture remise à régler", invoice_added: "facture ajoutée", shopify_disconnected: "Shopify déconnecté", code_changed: "code d'accès changé", create_shop: "boutique ajoutée", drive_rename: "créa renommée", drive_delete: "créa supprimée", drive_move: "créa déplacée", drive_create_folder: "dossier créé", kie_set: "clé Kie enregistrée", skill_installed: "skill installé", skill_removed: "skill retiré", crea_request: "demande de créa", crea_generate: "génération lancée", crea_delete: "créa supprimée", kie_removed: "clé Kie retirée", shop_folder: "dossier de boutique créé", web_error: "erreur" };
     $("#jr").innerHTML = j.slice(0, 40).map(r => `<div>${fmtDate(r.ts)} · <b>${esc(WHO_NAME(r.who))}</b> · ${esc(AF[r.action] || r.action)}</div>`).join("") || "Vide."; } catch (e) { $("#jr").textContent = e.message; }
 }
+async function skCard() {
+  const el = $("#skCard"); if (!el) return;
+  const h = el.querySelector(".card-h").outerHTML;
+  let d; try { d = await rawApi("/api/skills"); } catch (e) { el.innerHTML = h + `<p class="muted">${esc(e.message)}</p>`; return; }
+  if (!$("#skCard")) return;
+  const W = d.worlds || {}, S2 = d.skills || {}, ids = Object.keys(W).filter(w => w !== "iteration");
+  el.innerHTML = h + `<p class="muted">Le skill d'un style, c'est la méthode que Claude suit pour écrire ses scripts. Envoie le .zip du skill : seuls les textes sont gardés, sur le serveur du studio.</p>
+    <div class="sk-list">${Object.keys(S2).length ? Object.entries(S2).map(([w, s]) => `<div class="sk-row"><span class="chip ok">${esc(W[w] || w)}</span><span class="muted">${esc(s.name)} · ${s.files} fichiers</span><button class="btn ghost sm" onclick="skDel('${w}')">Retirer</button></div>`).join("") : `<p class="tiny muted">Aucun skill pour l'instant.</p>`}</div>
+    <div class="row sk-add"><select id="skW" aria-label="Style">${ids.map(w => `<option value="${w}">${esc(W[w])}</option>`).join("")}</select>
+      <label class="btn primary">Envoyer un skill (.zip)<input type="file" accept=".zip,application/zip" hidden onchange="skSend(this)"></label></div>`;
+}
+async function skSend(inp) {
+  const f = inp.files[0]; if (!f) return;
+  const fd = new FormData(); fd.append("file", f, f.name); fd.append("world", $("#skW").value);
+  try { const r = await crUpload("/api/skills", fd, () => {}); toast(`Skill installé ✓ (${r.files} fichiers)`); skCard(); } catch (e) { toast(e.message, true); }
+}
+async function skDel(w) { if (!confirm("Retirer ce skill ?")) return; try { await api("/api/skills", { method: "POST", json: { remove: w } }); skCard(); } catch (e) { toast(e.message, true); } }
 async function kieCard() {
   const el = $("#kieCard"); if (!el) return;
   const h = el.querySelector(".card-h").outerHTML;

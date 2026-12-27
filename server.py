@@ -179,7 +179,15 @@ def creas_a_scripter(shop_id: int = 0, limit: int = 3) -> list:
     vidéo d'inspiration peut être jointe. Renvoie pour chacune : id, kind, style, produit, marché, langue, note. Écris ensuite UN script par demande avec
     crea_ecrire_script, en suivant la méthode donnée ici. Ne lance aucune génération."""
     rows = crea.listing(_shop(shop_id)["id"], status="attente_script", limit=max(1, min(limit, 5)))
-    out: list = [{"methode": CREA_METHODE, "demandes": rows}]
+    skills = {w: crea.skill_text(w) for w in {r["world"] for r in rows}}
+    out: list = [{"demandes": rows,
+                  "a_faire": "Pour chaque demande, suis le skill de son style (ci-dessous) à la lettre pour écrire le script : "
+                             "recette, modèles, mots testés, règles absolues. Dans le Studio, ignore les commandes et scripts "
+                             "Python du skill (vérification, génération, montage) : écris seulement le script final, prompt "
+                             "Seedance complet avec {{PRODUIT}} déjà remplacé par une description anglaise précise du produit "
+                             "(d'après son titre et sa photo) et {{MARQUE}} par la marque. Montre le script et le coût à "
+                             "l'utilisateur, puis enregistre-le avec crea_ecrire_script.",
+                  "skills": {w: (t or "Pas de skill envoyé pour ce style : " + CREA_METHODE) for w, t in skills.items()}}]
     for r in rows:
         full = crea.get(r["id"])
         sheet = full and full["src"] and os.path.splitext(full["src"])[0] + ".jpg"
@@ -190,10 +198,12 @@ def creas_a_scripter(shop_id: int = 0, limit: int = 3) -> list:
 
 
 @mcp.tool()
-def crea_ecrire_script(crea_id: int, script: str, duree_s: int = 30) -> dict:
+def crea_ecrire_script(crea_id: int, script: str, duree_s: int = 30, marque: str = "") -> dict:
     """Enregistre le script (prompt Seedance complet, prêt à générer) d'une demande. Elle passe en
-    « script prêt » : l'utilisateur le relit dans le Studio (Créatives → Mes créas), voit le coût, et valide."""
-    return crea.set_script(crea_id, script, duree_s)
+    « script prêt » : l'utilisateur le relit dans le Studio (Créatives → Mes créas), voit le coût, et valide.
+    Renvoie « a_revoir » (relecture automatique : chiffres à l'oral, répliques trop longues, mots à risque,
+    marque dite plus d'une fois, consigne NO brand logos) : corrige et réenregistre si besoin."""
+    return crea.set_script(crea_id, script, duree_s, marque)
 
 
 @mcp.tool()
