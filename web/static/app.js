@@ -175,6 +175,9 @@ function toggleMenu(e, btn) {
   const shops = S.me.shops.map(sh => `<button role="menuitem" class="mi ${sh.id === S.shop.id ? "cur" : ""}" onclick="setShop(${sh.id});$('#acctMenu').hidden=true">${shopBadge(sh)}<span>${esc(sh.name)}</span>${sh.id === S.shop.id ? ic("check") : ""}</button>`).join("") +
     `<button role="menuitem" class="mi" onclick="$('#acctMenu').hidden=true;location.hash='#comptes';setTimeout(newShop,300)"><span class="mi-ic">${ic("plus")}</span><span>Ajouter une boutique</span></button>`;
   const me = `<div class="mi user"><span class="avatar">${esc(initials(S.whoName))}</span><span><b>${esc(S.whoName)}</b><small>Accès privé</small></span></div>
+${innerWidth < 760 ? `<a role="menuitem" class="mi" href="#comptes" onclick="$('#acctMenu').hidden=true"><span class="mi-ic">${ic("link")}</span><span>Réseaux sociaux</span></a>
+     <a role="menuitem" class="mi" href="#factures" onclick="$('#acctMenu').hidden=true"><span class="mi-ic">${ic("receipt")}</span><span>Factures</span></a>
+     <a role="menuitem" class="mi" href="#reglages" onclick="$('#acctMenu').hidden=true"><span class="mi-ic">${ic("edit")}</span><span>Réglages</span></a>` : ""}
      <a role="menuitem" class="mi" href="#reglages" onclick="$('#acctMenu').hidden=true"><span class="mi-ic">${ic("edit")}</span><span>Mon code d'accès</span></a>
      <a role="menuitem" class="mi" href="/logout"><span class="mi-ic">${ic("ext")}</span><span>Se déconnecter</span></a>`;
   document.querySelectorAll(".logo-btn,.acct-btn").forEach(b => b.setAttribute("aria-expanded", b === btn));
@@ -192,6 +195,8 @@ function route() {
   const v = (location.hash || "#bibliotheque").slice(1);
   const isCr = CR_VIEWS.includes(v);
   document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", a.dataset.v === v || (a.dataset.group === "cr" && isCr)));
+  document.querySelectorAll("#mtab a").forEach(a => a.classList.toggle("on", a.dataset.v === v));
+  $("#mtabPlus")?.classList.toggle("on", isCr);
   $("#crSub")?.classList.toggle("open", isCr);
   if (v !== "bibliotheque") $("#selbar").hidden = true;
   if (v !== "factures") S.inv = null;
@@ -1496,3 +1501,14 @@ function gxRing(t) {
   const _route = route;
   route = function () { if ((location.hash || "").slice(1) !== "multivers") { gxStop(); GX.key = ""; } return _route.apply(this, arguments); };
 }
+
+function toggleCreate(e) {
+  e?.stopPropagation();
+  const m = $("#mcreate"), b = $("#mtabPlus"); if (!m) return;
+  m.hidden = !m.hidden; b?.setAttribute("aria-expanded", String(!m.hidden)); b?.classList.toggle("open", !m.hidden);
+}
+addEventListener("keydown", e => { if (e.key === "Escape" && !$("#mcreate")?.hidden) toggleCreate(); });
+/* pastille Planning sur la barre du téléphone : suit celle de la barre latérale */
+(() => { const s = document.getElementById("bPlan"), d = document.getElementById("bPlanM"); if (!s || !d) return;
+  const sync = () => { d.hidden = s.hidden || !s.textContent.trim(); };
+  new MutationObserver(sync).observe(s, { attributes: true, childList: true, characterData: true, subtree: true }); sync(); })();
